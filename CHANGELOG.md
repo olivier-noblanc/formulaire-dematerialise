@@ -1,5 +1,15 @@
 # Changelog — CircuitDémat
 
+## [10.42.59] — 2026-11-27
+_Résumé : la zone des données renseignées par les validateurs devient une fiche métier lisible pour les agents non techniques._
+
+### ✨ Améliorations
+- **Fiche Question / Réponse** (`src/Controller/SubmissionViewController.php`, `src/Render/SubmissionViewRenderer.php`, `src/Render/templates/renderValidatorData.php`) : titre métier « Informations recueillies pendant l’instruction », réponse mise au premier plan et traçabilité rendue secondaire.
+- **Présentation responsive** (`lib/submission_view_page.css`) : cartes lisibles sur écran large et passage en colonne sur écran étroit ; personne, étape et date restent affichées lorsqu’elles sont disponibles.
+
+### 🧪 Validation
+- `php -l` passé sur les fichiers PHP modifiés ; PHPUnit ciblé indisponible localement car l’autoload versionné est en mode `--no-dev`.
+
 ## [10.42.58] — 2026-11-27
 _Résumé : les 4 erreurs PHPStan de la CI sont corrigées à la cause — `populate_samples` n'accède plus au PDO depuis le contrôleur (service du container DI), `HtmlService::formatRelanceSuffix()` (méthode morte) est supprimée, et les paramètres `array<array-key, mixed>` de `tokenTimelineLines()` / `buildStatusTip()` deviennent des array shapes exacts._
 

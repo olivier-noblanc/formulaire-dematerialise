@@ -198,7 +198,12 @@ final class SubmissionViewRenderer
         $html .= $this->renderFormData($ctx->data, $ctx->field_info);
 
         // Validator data
-        $html .= $this->renderValidatorData($ctx->validator_data_rows);
+        $html .= $this->renderValidatorData(
+            $ctx->validator_data_rows,
+            $ctx->field_info,
+            $ctx->is_admin || $ctx->is_form_owner,
+            $ctx->sub_id,
+        );
 
         // Attachments
         $html .= $this->renderAttachments($ctx->attachments);
@@ -256,44 +261,26 @@ final class SubmissionViewRenderer
 
     /**
      * @param list<array> $rows
+     * @param array<string, array{card_group?: string, label?: string}> $fieldInfo
      */
-    private function renderValidatorData(array $rows): string
+    private function renderValidatorData(
+        array $rows,
+        array $fieldInfo = [],
+        bool $canEdit = false,
+        string $subId = '',
+    ): string
     {
         $templatePath = __DIR__ . '/templates/renderValidatorData.php';
         if (!file_exists($templatePath)) {
             return '';
         }
 
-        if ($rows === []) {
-            return '';
-        }
-
-        $items = '';
-        foreach ($rows as $vd) {
-            $fieldLabel = \App\Core\App::html()->escape((string) ($vd['field_label'] ?? $vd['field_name'] ?? ''));
-            $value      = \App\Core\App::html()->escape((string) ($vd['value'] ?? ''));
-            $filledBy   = \App\Core\App::html()->escape((string) ($vd['filled_by_email'] ?? ''));
-            $filledAt   = \App\Core\App::html()->escape(\App\Core\App::html()->formatDateTimeFr((string) ($vd['filled_at'] ?? '')));
-
-            $items .= <<<HTML
-                    <tr>
-                      <td>{$fieldLabel}</td>
-                      <td>{$value}</td>
-                      <td>{$filledBy}</td>
-                      <td>{$filledAt}</td>
-                    </tr>
-                HTML;
-        }
-
-        return <<<HTML
-                <div class="card">
-                  <h2><span aria-hidden="true">✏️</span> Données validateur</h2>
-                  <table>
-                    <thead><tr><th>Champ</th><th>Valeur</th><th>Rempli par</th><th>Date</th></tr></thead>
-                    <tbody>{$items}</tbody>
-                  </table>
-                </div>
-            HTML;
+        return $this->loadTemplate('renderValidatorData.php', [
+            'validator_data_rows' => $rows,
+            'field_info'          => $fieldInfo,
+            'can_edit'            => $canEdit,
+            'sub_id'              => $subId,
+        ]);
     }
 
     /**

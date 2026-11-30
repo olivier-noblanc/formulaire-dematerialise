@@ -546,4 +546,39 @@ final class SubmissionViewRendererTest extends TestCase
             date_default_timezone_set($previousTz);
         }
     }
+
+    public function testRenderValidatorDataUsesReadableQuestionAnswerPresentation(): void
+    {
+        $html = $this->renderValidatorData([[
+            'field_name'      => 'situation',
+            'field_label'     => 'Quelle est votre situation ?',
+            'value'           => 'En activité',
+            'filled_by_email' => 'validateur@test.fr',
+            'step_label'      => 'Instruction administrative',
+            'filled_at'       => '2024-01-15 10:30:00',
+        ]]);
+
+        self::assertStringContainsString('Informations recueillies pendant l’instruction', $html);
+        self::assertStringContainsString('Question', $html);
+        self::assertStringContainsString('Réponse', $html);
+        self::assertStringContainsString('En activité', $html);
+        self::assertStringContainsString('Renseigné par', $html);
+        self::assertStringContainsString('Instruction administrative', $html);
+        self::assertStringNotContainsString('Données validateur', $html);
+    }
+
+    public function testRenderValidatorDataOmitsEmptyTraceabilityDetailsAndEscapesValues(): void
+    {
+        $html = $this->renderValidatorData([[
+            'field_name' => 'commentaire',
+            'field_label' => '<Question>',
+            'value' => '<script>alert(1)</script>',
+        ]]);
+
+        self::assertStringContainsString('&lt;Question&gt;', $html);
+        self::assertStringContainsString('&lt;script&gt;alert(1)&lt;/script&gt;', $html);
+        self::assertStringNotContainsString('<script>', $html);
+        self::assertStringNotContainsString('Renseigné par', $html);
+        self::assertStringNotContainsString('— étape :', $html);
+    }
 }

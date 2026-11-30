@@ -1,5 +1,10 @@
 # TODO — CircuitDémat
 
+## ✅ v10.42.59 — fiche lisible des données validateurs (2026-11-27)
+- La zone « Données validateur » est présentée comme une fiche **Question / Réponse** intitulée « Informations recueillies pendant l’instruction ».
+- La traçabilité (personne, étape, date) est conservée en texte secondaire ; aucune donnée ni droit n’est modifié.
+- Vérification syntaxique PHP effectuée ; PHPUnit ciblé à exécuter en CI avec les dépendances `require-dev`.
+
 ## 📊 Métriques actuelles
 
 | Métrique | Valeur |

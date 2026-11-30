@@ -55,10 +55,13 @@
     body.page-mes_demandes .wf-connector .arrow { color: var(--c-primary-dark); font-size: 1.5rem; font-weight: bold; }
 
     /* Data cards */
-    .data-grid { display: grid; grid-template-columns: 1fr 1fr; gap: .5rem 1.5rem; }
-    body.page-mes_demandes .data-item { padding: .5rem 0; border-bottom: 1px solid #f0f0f0; }
-    .data-item .data-label { font-size: .8rem; color: #888; font-weight: bold; }
-    body.page-mes_demandes .data-item .data-value { font-size: .9rem; color: #333; margin-top: .1rem; }
+    .data-grid { display: grid; grid-template-columns: 1fr 1fr; gap: .75rem 1.5rem; }
+    body.page-mes_demandes .data-item { padding: .75rem; border: 1px solid #e5e7eb; border-radius: .35rem; background: #fff; }
+    .data-item .data-label { font-size: .95rem; color: #333; font-weight: 600; }
+    .validator-data-caption, .validator-answer-label { display: block; font-size: .7rem; color: #777; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; margin-bottom: .2rem; }
+    body.page-mes_demandes .data-item .data-value { font-size: 1rem; color: #222; margin-top: .1rem; font-weight: 500; }
+    .validator-answer-label { margin-top: .75rem; }
+    .validator-trace { color: #777; font-size: .78rem; margin-top: .65rem; }
     .data-group-title { grid-column: 1 / -1; font-size: .95rem; color: var(--c-primary-dark); font-weight: bold; border-bottom: 2px solid var(--c-primary-dark); padding-bottom: .5rem; margin-top: .75rem; }
 
     /* Validation history */

@@ -189,23 +189,22 @@ final class SubmissionViewController extends BaseController
   </div>
   <?php endif; ?>
 
-  <!-- Données validateur -->
+  <!-- Informations recueillies pendant l'instruction -->
   <?php if ($validatorData !== [] && $canEditValidator): ?>
-  <div class="card">
-    <h2>Données validateur</h2>
-    <table>
-      <thead><tr><th>Champ</th><th>Valeur</th><th>Rempli par</th><th>Date</th></tr></thead>
-      <tbody>
+  <div class="card u-bor" id="validator-data">
+    <h2><span aria-hidden="true">📝</span> Informations recueillies pendant l’instruction</h2>
+    <p class="hint mb-1-2">Réponses saisies par les validateurs au cours du circuit.</p>
+    <div class="data-grid">
       <?php foreach ($validatorData as $vd): ?>
-        <tr>
-          <td><?= \App\Core\App::html()->escape($vd['field_label'] ?? $vd['field_name']) ?></td>
-          <td><?= \App\Core\App::html()->escape($vd['value']) ?></td>
-          <td><?= \App\Core\App::html()->escape($vd['filled_by_email'] ?? '') ?></td>
-          <td><?= \App\Core\App::html()->escape(\App\Core\App::html()->formatDateTimeFr((string) ($vd['filled_at'] ?? ''))) ?></td>
-        </tr>
+        <div class="data-item validator-data-item">
+          <div class="data-label"><span class="validator-data-caption">Question</span><?= \App\Core\App::html()->escape($vd['field_label'] ?? $vd['field_name']) ?></div>
+          <div class="validator-answer-label">Réponse</div>
+          <div class="data-value"><?= \App\Core\App::html()->escape($vd['value']) ?></div>
+          <?php $trace = []; if (($vd['filled_by_email'] ?? '') !== '') $trace[] = 'Renseigné par ' . \App\Core\App::html()->displayUser((string) $vd['filled_by_email']); if (($vd['step_label'] ?? '') !== '') $trace[] = 'étape : ' . \App\Core\App::html()->escape((string) $vd['step_label']); if (($vd['filled_at'] ?? '') !== '') $trace[] = 'le ' . \App\Core\App::html()->escape(\App\Core\App::html()->formatDateTimeFr((string) $vd['filled_at'])); ?>
+          <?php if ($trace !== []): ?><div class="validator-trace"><?= implode(' — ', $trace) ?></div><?php endif; ?>
+        </div>
       <?php endforeach; ?>
-      </tbody>
-    </table>
+    </div>
   </div>
   <?php endif; ?>
 

@@ -15,7 +15,7 @@ $items_html = '';
 foreach ($validator_data_rows as $validator_data_row) {
     $field_name = (string) ($validator_data_row['field_name'] ?? '');
     $label = isset($field_info[$field_name])
-        ? t_jargon($field_info[$field_name]['label'])
+        ? t_jargon((string) ($field_info[$field_name]['label'] ?? $validator_data_row['field_label'] ?? $field_name))
         : t_jargon((string) ($validator_data_row['field_label'] ?? $field_name));
     $label_h = \App\Core\App::html()->escape($label);
     $value_raw = (string) ($validator_data_row['value'] ?? '');
@@ -25,21 +25,23 @@ foreach ($validator_data_rows as $validator_data_row) {
     $step_lab  = $validator_data_row['step_label'] ?? '';
     $filled_at = $validator_data_row['filled_at'] ?? '';
 
-    $audit_parts   = ['Rempli'];
+    $audit_parts   = [];
     if ($by_email !== '') {
-        $audit_parts[] = ' par ' . \App\Core\App::html()->displayUser($by_email);
+        $audit_parts[] = 'Renseigné par ' . \App\Core\App::html()->displayUser($by_email);
     }
     if ($step_lab !== '') {
-        $audit_parts[] = ' — étape : ' . \App\Core\App::html()->escape(t_jargon($step_lab));
+        $audit_parts[] = 'étape : ' . \App\Core\App::html()->escape(t_jargon($step_lab));
     }
     if ($filled_at !== '') {
         // filled_at est en UTC (gmdate) — interprétation UTC explicite.
         $ts = strtotime($filled_at . ' UTC');
         if ($ts !== false) {
-            $audit_parts[] = ' le ' . \App\Core\App::html()->escape(date('d/m/Y à H:i', $ts));
+            $audit_parts[] = 'le ' . \App\Core\App::html()->escape(date('d/m/Y à H:i', $ts));
         }
     }
-    $audit_line = implode('', $audit_parts);
+    $audit_line = $audit_parts === []
+        ? ''
+        : '<div class="validator-trace">' . implode(' — ', $audit_parts) . '</div>';
 
     if ($can_edit) {
         $csrf         = \App\Core\App::security()->csrfField();
@@ -63,8 +65,9 @@ foreach ($validator_data_rows as $validator_data_row) {
     }
 
     $items_html .= <<<HTML
-                <div class="data-item styled-box">
-                  <div class="data-label">{$label_h}</div>
+                <div class="data-item validator-data-item">
+                  <div class="data-label"><span class="validator-data-caption">Question</span>{$label_h}</div>
+                  <div class="validator-answer-label">Réponse</div>
                   {$value_block}
                   <div class="hint-muted">{$audit_line}</div>
                 </div>
@@ -76,9 +79,9 @@ $edit_hint = $can_edit
     : '<p class="hint mb-1-2">Informations saisies par les validateurs au cours du circuit.</p>';
 
 return <<<HTML
-      <!-- Données des validateurs (filled_by='validator') — Option A -->
+      <!-- Informations recueillies pendant l'instruction (filled_by='validator') -->
       <div class="card u-bor" id="validator-data">
-        <h2><span aria-hidden="true">🛡️</span> Données des validateurs</h2>
+        <h2><span aria-hidden="true">📝</span> Informations recueillies pendant l’instruction</h2>
         {$edit_hint}
         <div class="data-grid">
           {$items_html}
