@@ -17,7 +17,7 @@ foreach ($workflow_steps as $i => $ws) {
 
     $validators_html = '';
     if ($tokens !== [] && $tokens !== null) {
-        foreach ($tokens as $token) {
+        foreach ($tokens as $token_index => $token) {
             $html         = \App\Core\App::html();
             $email        = $html->displayUser((string) ($token['email'] ?? ''));
             $relance      = (int) ($token['relance_count'] ?? 0);
@@ -43,7 +43,17 @@ foreach ($workflow_steps as $i => $ws) {
             $relance_html = '';
             if ($relance > 0 && !$done) {
                 $sfx   = $relance > 1 ? 's' : '';
-                $relance_html = "<span class=\"u-c-warning-fs-xxxs-ml-025\">({$relance} rappel{$sfx})</span>";
+                $relance_id = 'wf-relance-tip-' . (int) $ordre . '-' . (int) $token_index;
+                $relance_tip = $tooltip_lines === []
+                    ? ''
+                    : '<span class="wf-relance-tip" id="' . $html->escape($relance_id) . '" role="tooltip">'
+                        . $html->escape(implode(' — ', $tooltip_lines)) . '</span>';
+                $relance_html = '<span class="wf-relance-wrap">'
+                    . '<span class="wf-relance-trigger u-c-warning-fs-xxxs-ml-025" tabindex="0" role="img" aria-label="Détails des rappels"'
+                    . ($relance_tip === '' ? '' : ' aria-describedby="' . $html->escape($relance_id) . '"')
+                    . '>(' . $relance . ' rappel' . $sfx . ')</span>'
+                    . $relance_tip
+                    . '</span>';
             }
 
             $validators_html .= <<<HTML

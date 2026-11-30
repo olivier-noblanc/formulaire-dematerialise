@@ -127,7 +127,7 @@
        pointer-events: none, pas de transition si prefers-reduced-motion).
        L'icône ℹ est le seul déclencheur, et elle n'existe que si au moins une
        métadonnée est disponible. */
-    #validator-data .validator-trace { position: relative; display: inline-block; margin-top: .45rem; }
+    #validator-data .validator-trace { position: relative; display: inline-flex; vertical-align: middle; margin-right: .4rem; }
     #validator-data .validator-trace-trigger {
       display: inline-flex;
       align-items: center;
@@ -176,6 +176,47 @@
                   transform var(--duration-fast) var(--ease-out),
                   visibility var(--duration-fast) linear;
       pointer-events: none;
+    }
+    .wf-relance-wrap { position: relative; display: inline-flex; }
+    .wf-relance-trigger {
+      cursor: help;
+      border-bottom: 1px dotted currentColor;
+    }
+    .wf-relance-trigger:focus-visible {
+      outline: 2px solid var(--c-primary-dark);
+      outline-offset: 2px;
+      border-radius: 2px;
+    }
+    .wf-relance-tip {
+      position: absolute;
+      top: calc(100% + .4rem);
+      left: 0;
+      z-index: 40;
+      width: max-content;
+      min-width: 12rem;
+      max-width: 20rem;
+      padding: .45rem .65rem;
+      background: var(--c-primary-darker);
+      color: var(--c-text-inverse);
+      border-radius: var(--r-md);
+      box-shadow: var(--shadow-lg);
+      font-size: var(--text-xs);
+      font-weight: 500;
+      line-height: 1.5;
+      text-align: left;
+      white-space: normal;
+      opacity: 0;
+      visibility: hidden;
+      pointer-events: none;
+    }
+    .wf-relance-trigger:hover + .wf-relance-tip,
+    .wf-relance-trigger:focus-visible + .wf-relance-tip {
+      opacity: 1;
+      visibility: visible;
+    }
+    @media print {
+      #validator-data .validator-trace,
+      .wf-relance-tip { display: none !important; }
     }
     #validator-data .validator-trace-trigger:hover + .validator-trace-tip,
     #validator-data .validator-trace-trigger:focus-visible + .validator-trace-tip {

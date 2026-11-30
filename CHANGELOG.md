@@ -1,5 +1,11 @@
 # Changelog — CircuitDémat
 
+## [10.42.62] — 2026-11-30
+_Résumé : les détails de traçabilité restent compacts à l’impression et les rappels disposent d’un tooltip directement sur leur texte._
+
+### 🐛 Correctifs
+- **Tooltips compacts** (`renderValidatorData.php`, `renderWorkflowDiagram.php`, `submission_view_page.css`) : l’icône de traçabilité est placée au début du libellé, le texte « 1 rappel » est lui-même focusable et affiche les détails du token, et les déclencheurs/tooltips sont masqués à l’impression.
+
 ## [10.42.61] — 2026-11-30
 _Résumé : la page de consultation d’une soumission n’affiche plus de boutons « Modifier » dans la fiche des informations recueillies._
 

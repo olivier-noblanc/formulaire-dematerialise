@@ -61,21 +61,20 @@ foreach ($validator_groups as $validator_group) {
             HTML;
         }
 
-        $trace_block = $trace_html === ''
-            ? ''
-            : <<<HTML
-            <div class="validator-trace">
-              <span class="validator-trace-trigger" tabindex="0" role="img" aria-label="Traçabilité de la réponse" aria-describedby="{$trace_id_h}"><span aria-hidden="true">ℹ</span></span>
-              <span class="validator-trace-tip" id="{$trace_id_h}" role="tooltip">{$trace_html}</span>
-            </div>
-            HTML;
+         $trace_block = $trace_html === ''
+             ? ''
+             : <<<HTML
+             <span class="validator-trace">
+               <span class="validator-trace-trigger" tabindex="0" role="img" aria-label="Traçabilité de la réponse" aria-describedby="{$trace_id_h}"><span aria-hidden="true">ℹ</span></span>
+               <span class="validator-trace-tip" id="{$trace_id_h}" role="tooltip">{$trace_html}</span>
+             </span>
+             HTML;
 
         $item_blocks[] = <<<HTML
-          <div class="validator-data-item">
-            <div class="validator-question">{$label_h}</div>
-            {$answer_html}
-            {$trace_block}
-          </div>
+           <div class="validator-data-item">
+             <div class="validator-question">{$trace_block}{$label_h}</div>
+             {$answer_html}
+           </div>
         HTML;
     }
     $items_html = $item_blocks === [] ? '' : implode("\n", $item_blocks) . "\n";
