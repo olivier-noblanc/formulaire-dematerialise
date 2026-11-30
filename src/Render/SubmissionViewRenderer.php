@@ -275,6 +275,13 @@ final class SubmissionViewRenderer
             return '';
         }
 
+        foreach ($rows as &$vd) {
+            if (($vd['filled_at'] ?? '') !== '') {
+                $vd['filled_at'] = \App\Core\App::html()->formatDateTimeFr((string) $vd['filled_at']);
+            }
+        }
+        unset($vd);
+
         return $this->loadTemplate('renderValidatorData.php', [
             'validator_data_rows' => $rows,
             'field_info'          => $fieldInfo,
