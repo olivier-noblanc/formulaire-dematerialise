@@ -9,6 +9,7 @@ _Résumé : la zone des données renseignées par les validateurs devient une fi
 
 ### 🧪 Validation
 - `php -l` passé sur les fichiers PHP modifiés ; PHPUnit ciblé indisponible localement car l’autoload versionné est en mode `--no-dev`.
+- Correction post-CI : `filled_at` repasse par `formatDateTimeFr()` afin de convertir explicitement l’UTC vers l’heure de Paris dans la fiche.
 
 ## [10.42.58] — 2026-11-27
 _Résumé : les 4 erreurs PHPStan de la CI sont corrigées à la cause — `populate_samples` n'accède plus au PDO depuis le contrôleur (service du container DI), `HtmlService::formatRelanceSuffix()` (méthode morte) est supprimée, et les paramètres `array<array-key, mixed>` de `tokenTimelineLines()` / `buildStatusTip()` deviennent des array shapes exacts._
