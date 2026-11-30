@@ -43,7 +43,7 @@ foreach ($workflow_steps as $i => $ws) {
             $relance_html = '';
             if ($relance > 0 && !$done) {
                 $sfx   = $relance > 1 ? 's' : '';
-                $relance_id = 'wf-relance-tip-' . (int) $ordre . '-' . (int) $token_index;
+                $relance_id = 'wf-relance-tip-' . $ordre . '-' . (int) $token_index;
                 $relance_tip = $tooltip_lines === []
                     ? ''
                     : '<span class="wf-relance-tip" id="' . $html->escape($relance_id) . '" role="tooltip">'
