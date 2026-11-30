@@ -1,5 +1,8 @@
 # TODO — CircuitDémat
 
+## ✅ v10.42.64 — cases à cocher lisibles (2026-11-30)
+- Affichage des checkbox en coche verte / croix rouge dans la fiche de consultation.
+
 ## ✅ v10.42.63 — assertion tooltip du rendu (2026-11-30)
 - Le test de présentation accepte le déclencheur de traçabilité en début de ligne tout en vérifiant toujours la hiérarchie du libellé et de la valeur.
 

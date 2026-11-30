@@ -1,5 +1,11 @@
 # Changelog — CircuitDémat
 
+## [10.42.64] — 2026-11-30
+_Résumé : les cases à cocher sont représentées par des symboles lisibles dans la fiche de consultation._
+
+### ✨ Améliorations
+- **Cases à cocher** (`SubmissionViewRenderer`, `renderValidatorData.php`) : `1`/`0` deviennent une coche verte (✓) ou une croix rouge (✕), uniquement pour les champs `checkbox` ; les autres valeurs et la valeur brute d’édition restent inchangées.
+
 ## [10.42.63] — 2026-11-30
 _Résumé : le test de rendu accepte désormais l’icône de traçabilité placée au début du libellé, conformément à la fiche compacte._
 

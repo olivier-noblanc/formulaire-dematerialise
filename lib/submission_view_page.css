@@ -112,6 +112,10 @@
       line-height: 1.45;
       overflow-wrap: anywhere;
     }
+    #validator-data .validator-checkbox-yes,
+    #validator-data .validator-checkbox-no { font-size: 1.35rem; font-weight: 700; line-height: 1; }
+    #validator-data .validator-checkbox-yes { color: #16803c; }
+    #validator-data .validator-checkbox-no { color: #c0392b; }
     #validator-data .validator-answer-form { display: flex; gap: .5rem; align-items: center; flex-wrap: wrap; margin-top: .1rem; }
     #validator-data .validator-answer-input {
       flex: 1;

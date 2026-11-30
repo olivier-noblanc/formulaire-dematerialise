@@ -16,7 +16,7 @@ declare(strict_types=1);
  * Les libellés et valeurs sont échappés ici ; `items[].trace` est déjà du
  * HTML échappé partie par partie par SubmissionViewRenderer.
  *
- * @var list<array{name: string, items: list<array{field_name: string, label: string, value: string, trace: string, trace_id: string}>}> $validator_groups
+ * @var list<array{name: string, items: list<array{field_name: string, label: string, value: string, value_display: string, field_type: string, trace: string, trace_id: string}>}> $validator_groups
  * @var bool   $can_edit
  * @var string $sub_id
  */
@@ -38,6 +38,8 @@ foreach ($validator_groups as $validator_group) {
         $label_h      = $h->escape((string) $item['label']);
         $field_name_h = $h->escape((string) $item['field_name']);
         $value_raw    = (string) $item['value'];
+        $value_display = (string) $item['value_display'];
+        $field_type = (string) $item['field_type'];
         $trace_html   = (string) $item['trace'];
         $trace_id_h   = $h->escape((string) $item['trace_id']);
 
@@ -55,9 +57,12 @@ foreach ($validator_groups as $validator_group) {
             </form>
             HTML;
         } else {
-            $value_h = $h->escape($value_raw);
+            $value_h = $h->escape($value_display);
+            $value_class = $field_type === 'checkbox'
+                ? ($value_display === '✓' ? ' validator-checkbox-yes' : ' validator-checkbox-no')
+                : '';
             $answer_html = <<<HTML
-            <div class="validator-answer-value">{$value_h}</div>
+            <div class="validator-answer-value{$value_class}">{$value_h}</div>
             HTML;
         }
 

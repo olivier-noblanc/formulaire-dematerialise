@@ -272,7 +272,7 @@ final class SubmissionViewRenderer
      * @param array<int, array{field_name?: string, field_label?: string|null, value?: string|null, filled_by_email?: string|null, step_label?: string|null, filled_at?: string|null, card_group?: string|null, ...}> $rows
      * @param array<string, array{card_group?: string, label?: string}> $fieldInfo
      */
-    public function renderValidatorData(
+     public function renderValidatorData(
         array $rows,
         array $fieldInfo = [],
         bool $canEdit = false,
@@ -330,6 +330,10 @@ final class SubmissionViewRenderer
 
             $label = (string) ($fieldMeta['label'] ?? $vd['field_label'] ?? $fieldName);
             $value = (string) ($vd['value'] ?? '');
+            $fieldType = (string) ($fieldMeta['field_type'] ?? $vd['field_type'] ?? '');
+            $valueDisplay = $fieldType === 'checkbox'
+                ? (in_array(strtolower(trim($value)), ['1', 'true', 'on', 'yes', 'oui'], true) ? '✓' : '✕')
+                : $value;
 
             $traceParts = [];
             $byEmail = (string) ($vd['filled_by_email'] ?? '');
@@ -352,6 +356,8 @@ final class SubmissionViewRenderer
                 'field_name' => $fieldName,
                 'label'      => $html->tJargon($label),
                 'value'      => $value,
+                'value_display' => $valueDisplay,
+                'field_type' => $fieldType,
                 // HTML déjà échappé partie par partie (voir ci-dessus).
                 'trace'      => implode(' — ', $traceParts),
                 'trace_id'   => 'validator-trace-' . $traceSeq,

@@ -129,6 +129,7 @@ final class SubmissionViewController extends BaseController
             $fieldInfo[(string) $formField['field_name']] = [
                 'card_group' => (string) $formField['card_group'],
                 'label'      => (string) $formField['label'],
+                'field_type' => (string) $formField['field_type'],
             ];
         }
 
