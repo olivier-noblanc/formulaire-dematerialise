@@ -1,5 +1,18 @@
 # TODO — CircuitDémat
 
+## ✅ v10.42.60 — fiche verticale regroupée des données validateurs (2026-11-30)
+| Tâche | Détail |
+|-------|--------|
+| ✅ Fait | `SubmissionViewRenderer::renderValidatorData()` : normalise les lignes (libellé, valeur, groupe) et les regroupe par `card_group` en conservant l'ordre reçu ; repli « Général » si groupe absent, vide ou `'0'`. Conversion UTC → Europe/Paris de `filled_at` (`formatDateTimeFr()`) conservée dans le renderer. |
+| ✅ Fait | `src/Render/templates/renderValidatorData.php` : bandeau par thème + une carte teintée par réponse, **une seule colonne** ; plus de `data-grid` à deux colonnes, plus de libellés « Question » / « Réponse ». Libellé discret au-dessus (`.validator-question`), valeur mise en avant (`.validator-answer-value`). |
+| ✅ Fait | Traçabilité (`Renseigné par … — étape … — le …`) déplacée dans un tooltip CSS **sans JavaScript** : icône ℹ focusable (`tabindex="0"`, `role="img"`, `aria-label`), `aria-describedby` → panneau `role="tooltip"`, ouverture `:hover` / `:focus-visible`. Aucune métadonnée → aucune icône, aucun panneau. |
+| ✅ Fait | Chemin de rendu unique : `renderValidatorData()` devient publique, le bloc inline dupliqué de `SubmissionViewController` est supprimé (libellés/métadonnées fournis par une requête `FormRepository::getFields()`). Action POST `update_validator_field`, bouton « Modifier », CSRF et droit d'édition inchangés. |
+| ✅ Fait | `lib/submission_view_page.css` : règles portées par `#validator-data` (elles dépendaient d'une classe `body.page-mes_demandes` absente sur `submission_view`), bandeaux colorés, cartes teintées à bordure latérale, tooltip sombre aligné sur `.sub-tip` (`pointer-events: none`, `prefers-reduced-motion`). Classes mortes `.validator-data-caption` / `.validator-answer-label` supprimées. |
+| ✅ Fait | Tests : `SubmissionViewRendererTest` (regroupement, repli Général, hiérarchie sans Question/Réponse, tooltip + `aria-describedby`/id, absence d'icône sans métadonnée, édition préservée, échappement) ; `CssCoverageTest` couvre les classes `validator-*` en lecture et en édition ; `Bug08_NoIsoDatesTest` suit la délégation au renderer. |
+| Validation (avant consigne CI) | `php -l` sur les 6 fichiers PHP ; PHPUnit complet 1910 tests / 6549 assertions OK ; `tests/regression/run_all.php` 17/17 ; `phpstan` level 8 et `rector --dry-run` sans erreur. Autoload versionné remis en `--no-dev`. Les runs suivants sont laissés à la CI. |
+| ⚠️ Constat hors périmètre | `lib/submission_view_page.css` utilise majoritairement le préfixe `body.page-mes_demandes` alors que la page a `page-submission_view` : ces règles (diagramme de workflow, `data-item`, barre de progression…) sont donc **inertes** en production. Non corrigé ici (changement visuel global hors demande) ; la nouvelle fiche est scopée `#validator-data` pour ne pas en dépendre. |
+| ⚠️ Constat hors périmètre | `src/Render/templates/renderFormData.php` (zone « Données du formulaire ») a une condition de bandeau de groupe erronée (`!$group === ''` toujours faux) : les titres de `card_group` n'y sont jamais rendus. Non modifié (autre zone). |
+
 ## ✅ v10.42.59 — fiche lisible des données validateurs (2026-11-27)
 - La zone « Données validateur » est présentée comme une fiche **Question / Réponse** intitulée « Informations recueillies pendant l’instruction ».
 - La traçabilité (personne, étape, date) est conservée en texte secondaire ; aucune donnée ni droit n’est modifié.

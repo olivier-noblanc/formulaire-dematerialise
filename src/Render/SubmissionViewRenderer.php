@@ -14,6 +14,9 @@ use App\Enum\SubmissionField;
  */
 final class SubmissionViewRenderer
 {
+    /** Groupe de repli quand un champ n'a pas de `card_group` exploitable. */
+    private const string DEFAULT_VALIDATOR_GROUP = 'Général';
+
     private static ?string $templatesDir = null;
 
     // ── Template loader ──────────────────────────────────────────
@@ -260,21 +263,27 @@ final class SubmissionViewRenderer
     }
 
     /**
-     * @param list<array> $rows
+     * Fiche verticale des informations recueillies pendant l'instruction,
+     * regroupées par thème (`card_group` du champ).
+     *
+     * Source unique du rendu : la page `submission_view` du contrôleur
+     * historique appelle cette méthode au lieu de dupliquer le HTML.
+     *
+     * @param array<int, array{field_name?: string, field_label?: string|null, value?: string|null, filled_by_email?: string|null, step_label?: string|null, filled_at?: string|null, card_group?: string|null, ...}> $rows
      * @param array<string, array{card_group?: string, label?: string}> $fieldInfo
      */
-    private function renderValidatorData(
+    public function renderValidatorData(
         array $rows,
         array $fieldInfo = [],
         bool $canEdit = false,
         string $subId = '',
-    ): string
-    {
-        $templatePath = __DIR__ . '/templates/renderValidatorData.php';
-        if (!file_exists($templatePath)) {
+    ): string {
+        if ($rows === []) {
             return '';
         }
 
+        // D1 : filled_at est stocké en UTC par SQLite — la conversion
+        // UTC → Europe/Paris est faite ici, jamais à l'affichage brut.
         foreach ($rows as &$vd) {
             if (($vd['filled_at'] ?? '') !== '') {
                 $vd['filled_at'] = \App\Core\App::html()->formatDateTimeFr((string) $vd['filled_at']);
@@ -283,11 +292,73 @@ final class SubmissionViewRenderer
         unset($vd);
 
         return $this->loadTemplate('renderValidatorData.php', [
-            'validator_data_rows' => $rows,
-            'field_info'          => $fieldInfo,
-            'can_edit'            => $canEdit,
-            'sub_id'              => $subId,
+            'validator_groups' => $this->groupValidatorRows($rows, $fieldInfo),
+            'can_edit'         => $canEdit,
+            'sub_id'           => $subId,
         ]);
+    }
+
+    /**
+     * Regroupe les lignes par `card_group` : ordre des groupes = ordre
+     * d'apparition, ordre des réponses = ordre reçu. Un groupe absent, vide
+     * ou `'0'` tombe dans « Général » (même repli que l'import JSON).
+     *
+     * La traçabilité (`Renseigné par … — étape … — le …`) est construite ici
+     * et uniquement destinée au tooltip de la carte : aucune ligne n'est
+     * produite quand aucune métadonnée n'est disponible.
+     *
+     * @param array<int, array{field_name?: string, field_label?: string|null, value?: string|null, filled_by_email?: string|null, step_label?: string|null, filled_at?: string|null, card_group?: string|null, ...}> $rows
+     * @param array<string, array{card_group?: string, label?: string}> $fieldInfo
+     * @return list<array{name: string, items: list<array{field_name: string, label: string, value: string, trace: string, trace_id: string}>}>
+     */
+    private function groupValidatorRows(array $rows, array $fieldInfo): array
+    {
+        $html = \App\Core\App::html();
+
+        /** @var array<string, array{name: string, items: list<array{field_name: string, label: string, value: string, trace: string, trace_id: string}>}> $groups */
+        $groups = [];
+        $traceSeq = 0;
+
+        foreach ($rows as $vd) {
+            $fieldName = (string) ($vd['field_name'] ?? '');
+            $fieldMeta = $fieldInfo[$fieldName] ?? [];
+
+            $group = trim($fieldMeta['card_group'] ?? $vd['card_group'] ?? '');
+            if ($group === '' || $group === '0') {
+                $group = self::DEFAULT_VALIDATOR_GROUP;
+            }
+
+            $label = (string) ($fieldMeta['label'] ?? $vd['field_label'] ?? $fieldName);
+            $value = (string) ($vd['value'] ?? '');
+
+            $traceParts = [];
+            $byEmail = (string) ($vd['filled_by_email'] ?? '');
+            if ($byEmail !== '') {
+                // displayUser() renvoie déjà du HTML échappé.
+                $traceParts[] = 'Renseigné par ' . $html->displayUser($byEmail);
+            }
+            $stepLabel = (string) ($vd['step_label'] ?? '');
+            if ($stepLabel !== '') {
+                $traceParts[] = 'étape : ' . $html->escape($html->tJargon($stepLabel));
+            }
+            $filledAt = (string) ($vd['filled_at'] ?? '');
+            if ($filledAt !== '') {
+                $traceParts[] = 'le ' . $html->escape($filledAt);
+            }
+
+            $groups[$group] ??= ['name' => $group, 'items' => []];
+            $traceSeq++;
+            $groups[$group]['items'][] = [
+                'field_name' => $fieldName,
+                'label'      => $html->tJargon($label),
+                'value'      => $value,
+                // HTML déjà échappé partie par partie (voir ci-dessus).
+                'trace'      => implode(' — ', $traceParts),
+                'trace_id'   => 'validator-trace-' . $traceSeq,
+            ];
+        }
+
+        return array_values($groups);
     }
 
     /**

@@ -501,18 +501,17 @@ final class SubmissionViewRendererTest extends TestCase
         self::assertStringContainsString('18/06/2025', $html);
     }
 
-    // ── D1 : filled_at affiché formaté (UTC → Paris), pas l'ISO brut ──
+    // ── Fiche verticale regroupée des informations recueillies ──
+    //     (v10.42.60 — un bandeau par `card_group`, une seule colonne,
+    //      traçabilité uniquement dans un tooltip CSS)
 
     /**
      * @param list<array<string, mixed>> $rows
+     * @param array<string, array{card_group?: string, label?: string}> $fieldInfo
      */
-    private function renderValidatorData(array $rows): string
+    private function renderValidatorData(array $rows, array $fieldInfo = [], bool $canEdit = false, string $subId = ''): string
     {
-        // ReflectionMethod::setAccessible() no-op depuis PHP 8.1
-        $m = new \ReflectionMethod(SubmissionViewRenderer::class, 'renderValidatorData');
-        /** @var string $html */
-        $html = $m->invoke(new SubmissionViewRenderer(), $rows);
-        return $html;
+        return $this->renderer->renderValidatorData($rows, $fieldInfo, $canEdit, $subId);
     }
 
     public function testRenderValidatorDataFormatsFilledAtUtcToParis(): void
@@ -559,12 +558,130 @@ final class SubmissionViewRendererTest extends TestCase
         ]]);
 
         self::assertStringContainsString('Informations recueillies pendant l’instruction', $html);
-        self::assertStringContainsString('Question', $html);
-        self::assertStringContainsString('Réponse', $html);
-        self::assertStringContainsString('En activité', $html);
-        self::assertStringContainsString('Renseigné par', $html);
-        self::assertStringContainsString('Instruction administrative', $html);
+
+        // Hiérarchie : le libellé au-dessus (discret), la valeur en avant.
+        self::assertStringContainsString('class="validator-question">Quelle est votre situation ?', $html);
+        self::assertStringContainsString('class="validator-answer-value">En activité', $html);
+
+        // Les mots « Question » / « Réponse » ne sont plus affichés.
+        self::assertStringNotContainsString('validator-data-caption', $html);
+        self::assertStringNotContainsString('validator-answer-label', $html);
+        self::assertStringNotContainsString('>Question<', $html);
+        self::assertStringNotContainsString('>Réponse<', $html);
+
+        // Plus de double colonnage : aucune grille à deux colonnes ni tableau.
+        self::assertStringNotContainsString('class="data-grid"', $html);
+        self::assertStringNotContainsString('<table', $html);
+
         self::assertStringNotContainsString('Données validateur', $html);
+    }
+
+    public function testRenderValidatorDataGroupsByCardGroupInAppearanceOrder(): void
+    {
+        $rows = [
+            ['field_name' => 'nom', 'field_label' => 'Nom', 'value' => 'Dupont', 'filled_by_email' => 'v@test.fr'],
+            ['field_name' => 'direction', 'field_label' => 'Direction', 'value' => 'SG', 'filled_by_email' => 'v@test.fr'],
+            ['field_name' => 'prenom', 'field_label' => 'Prénom', 'value' => 'Jean', 'filled_by_email' => 'v@test.fr'],
+        ];
+        $fieldInfo = [
+            'nom'       => ['label' => 'Nom', 'card_group' => 'Identité'],
+            'prenom'    => ['label' => 'Prénom', 'card_group' => 'Identité'],
+            'direction' => ['label' => 'Direction', 'card_group' => 'Affectation'],
+        ];
+
+        $html = $this->renderValidatorData($rows, $fieldInfo);
+
+        // Un seul bandeau par groupe, dans l'ordre d'apparition.
+        self::assertSame(2, substr_count($html, 'class="validator-group"'));
+        self::assertSame(1, substr_count($html, '<h3 class="validator-group-title">Identité</h3>'));
+        self::assertSame(1, substr_count($html, '<h3 class="validator-group-title">Affectation</h3>'));
+
+        $identitePos    = strpos($html, 'validator-group-title">Identité');
+        $affectationPos = strpos($html, 'validator-group-title">Affectation');
+        self::assertIsInt($identitePos);
+        self::assertIsInt($affectationPos);
+        self::assertLessThan($affectationPos, $identitePos, 'Les groupes suivent leur ordre d’apparition.');
+
+        // L'ordre des réponses du formulaire est conservé à l'intérieur du groupe.
+        $jeanPos = strpos($html, 'Jean');
+        $sgPos   = strpos($html, 'SG');
+        self::assertIsInt($jeanPos);
+        self::assertIsInt($sgPos);
+        self::assertLessThan($sgPos, $jeanPos);
+
+        // Aucune réponse ne se retrouve hors de son groupe : `Dupont` (Identité)
+        // est bien avant le bandeau `Affectation`.
+        $dupontPos = strpos($html, 'Dupont');
+        self::assertIsInt($dupontPos);
+        self::assertLessThan($affectationPos, $dupontPos);
+
+        self::assertStringNotContainsString('Général', $html);
+    }
+
+    public function testRenderValidatorDataFallsBackToGeneralGroupWhenCardGroupIsMissing(): void
+    {
+        $rows = [
+            ['field_name' => 'a', 'field_label' => 'A', 'value' => '1'],
+            ['field_name' => 'b', 'field_label' => 'B', 'value' => '2'],
+        ];
+        // `a` : card_group vide (espaces) ; `b` : aucune métadonnée de champ.
+        $fieldInfo = ['a' => ['label' => 'A', 'card_group' => '  ']];
+
+        $html = $this->renderValidatorData($rows, $fieldInfo);
+
+        self::assertStringContainsString('<h3 class="validator-group-title">Général</h3>', $html);
+        self::assertSame(1, substr_count($html, 'class="validator-group"'), 'Un seul groupe de repli.');
+        self::assertStringNotContainsString('<h3 class="validator-group-title"></h3>', $html);
+    }
+
+    public function testRenderValidatorDataKeepsTraceabilityOnlyInsideTooltip(): void
+    {
+        $html = $this->renderValidatorData([[
+            'field_name'      => 'situation',
+            'field_label'     => 'Situation',
+            'value'           => 'En activité',
+            'filled_by_email' => 'validateur@test.fr',
+            'step_label'      => 'Instruction administrative',
+            'filled_at'       => '2024-01-15 10:30:00',
+        ]]);
+
+        // Déclencheur explicite, focusable, sans JavaScript.
+        self::assertStringContainsString('class="validator-trace-trigger"', $html);
+        self::assertStringContainsString('tabindex="0"', $html);
+        self::assertStringContainsString('role="tooltip"', $html);
+        self::assertStringContainsString('aria-label="Traçabilité de la réponse"', $html);
+
+        // Le panneau est relié au déclencheur par aria-describedby + id.
+        self::assertMatchesRegularExpression('/aria-describedby="(validator-trace-\d+)"/', $html);
+        $m = [];
+        preg_match('/aria-describedby="([^"]+)"/', $html, $m);
+        $traceId = $m[1] ?? '';
+        self::assertNotSame('', $traceId);
+        self::assertStringContainsString('id="' . $traceId . '"', $html);
+        self::assertMatchesRegularExpression('/id="' . preg_quote($traceId, '/') . '" role="tooltip"/', $html);
+
+        // La traçabilité complète est dans le tooltip, une seule fois.
+        self::assertSame(1, substr_count($html, 'Renseigné par'));
+        self::assertStringContainsString('le 15/01/2024 à 11:30', $html);
+        self::assertStringContainsString('Instruction administrative', $html);
+    }
+
+    public function testRenderValidatorDataKeepsEditFormInEditMode(): void
+    {
+        $html = $this->renderValidatorData(
+            [['field_name' => 'situation', 'field_label' => 'Situation', 'value' => 'En activité']],
+            [],
+            true,
+            'sub-1',
+        );
+
+        self::assertStringContainsString('<form method="POST"', $html);
+        self::assertStringContainsString('name="action" value="update_validator_field"', $html);
+        self::assertStringContainsString('name="sub_id" value="sub-1"', $html);
+        self::assertStringContainsString('name="field_name" value="situation"', $html);
+        self::assertStringContainsString('name="value" value="En activité"', $html);
+        self::assertStringContainsString('Modifier', $html);
+        self::assertStringNotContainsString('validator-answer-value', $html);
     }
 
     public function testRenderValidatorDataOmitsEmptyTraceabilityDetailsAndEscapesValues(): void
@@ -580,5 +697,20 @@ final class SubmissionViewRendererTest extends TestCase
         self::assertStringNotContainsString('<script>', $html);
         self::assertStringNotContainsString('Renseigné par', $html);
         self::assertStringNotContainsString('— étape :', $html);
+        // Aucune métadonnée → aucune icône, aucun tooltip vide.
+        self::assertStringNotContainsString('validator-trace-trigger', $html);
+        self::assertStringNotContainsString('role="tooltip"', $html);
+    }
+
+    public function testRenderValidatorDataEscapesGroupAndLabel(): void
+    {
+        $html = $this->renderValidatorData(
+            [['field_name' => 'x', 'field_label' => 'Champ', 'value' => 'v']],
+            ['x' => ['label' => 'Champ <b>', 'card_group' => 'Groupe <script>']],
+        );
+
+        self::assertStringContainsString('<h3 class="validator-group-title">Groupe &lt;script&gt;</h3>', $html);
+        self::assertStringContainsString('Champ &lt;b&gt;', $html);
+        self::assertStringNotContainsString('<script>', $html);
     }
 }

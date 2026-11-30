@@ -211,6 +211,31 @@ final class CssCoverageTest extends TestCase
         $html6 = $renderer->renderHeader($sub, 'sub-1', 'Agent', 'En cours', 'badge-en-cours');
         $classes6 = $this->extractHtmlClasses($html6);
         self::assertCssClassesInFile($classes6, $cssClasses, ['sub-'], 'SubmissionViewRenderer::renderHeader');
+
+        // renderValidatorData — fiche verticale regroupée par thème
+        $html7 = $renderer->renderValidatorData(
+            [
+                ['field_name' => 'situation', 'field_label' => 'Situation', 'value' => 'En activité',
+                 'filled_by_email' => 'validateur@test.fr', 'step_label' => 'RH', 'filled_at' => '2025-01-01'],
+                ['field_name' => 'avis', 'field_label' => 'Avis', 'value' => 'Favorable'],
+            ],
+            [
+                'situation' => ['label' => 'Situation', 'card_group' => 'Instruction'],
+                'avis'      => ['label' => 'Avis', 'card_group' => 'Instruction'],
+            ],
+        );
+        $classes7 = $this->extractHtmlClasses($html7);
+        self::assertCssClassesInFile($classes7, $cssClasses, ['validator-'], 'SubmissionViewRenderer::renderValidatorData');
+
+        // Le formulaire d'édition (droits admin/propriétaire) partage les mêmes classes.
+        $html8 = $renderer->renderValidatorData(
+            [['field_name' => 'situation', 'field_label' => 'Situation', 'value' => 'En activité']],
+            [],
+            true,
+            'sub-1',
+        );
+        $classes8 = $this->extractHtmlClasses($html8);
+        self::assertCssClassesInFile($classes8, $cssClasses, ['validator-'], 'SubmissionViewRenderer::renderValidatorData (édition)');
     }
 
     // ═══════════════════════════════════════════════════════════════

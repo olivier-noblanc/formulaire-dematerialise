@@ -1,5 +1,28 @@
 # Changelog — CircuitDémat
 
+## [10.42.60] — 2026-11-30
+_Résumé : la zone des données renseignées par les validateurs devient une fiche verticale regroupée par thème (`card_group`) — une seule colonne, bandeau par groupe, cartes teintées, et traçabilité déplacée dans un tooltip CSS accessible._
+
+### ✨ Améliorations
+- **Fiche verticale regroupée** (`src/Render/templates/renderValidatorData.php`, `src/Render/SubmissionViewRenderer.php`) : un bandeau par thème (`card_group`, repli « Général » si absent/vide/`'0'`), puis une carte par réponse en **une seule colonne** — le `data-grid` à deux colonnes et les libellés « Question » / « Réponse » sont supprimés. Hiérarchie : libellé discret au-dessus (`.validator-question`), valeur mise en avant (`.validator-answer-value`).
+- **Traçabilité en tooltip uniquement** (`personne — étape — date`) : déclencheur explicite (icône ℹ dans `.validator-trace-trigger`), `tabindex="0"`, `aria-describedby` vers le panneau `role="tooltip"` et `aria-label` de secours, affichage par `:hover` / `:focus-visible` — **aucun JavaScript**. Aucune métadonnée disponible → aucune icône, aucun panneau vide.
+- **Chemin unique de rendu** : `SubmissionViewRenderer::renderValidatorData()` devient publique et le bloc inline de `SubmissionViewController` est supprimé — le contrôleur lui passe les lignes (`getValidatorDataOrdered`) et les métadonnées de champs (`FormRepository::getFields()`, une requête). Les deux chemins de production ne peuvent plus diverger. L'action POST `update_validator_field` (CSRF, `sub_id`, `field_name`, `value`), le bouton « Modifier » et le droit d'édition (`$isAdmin || $isFormOwner`) sont inchangés.
+- **Conversion UTC → Europe/Paris de `filled_at`** conservée dans le renderer (`formatDateTimeFr()`), comme la conversion et l'échappement de toutes les valeurs (libellé, valeur, groupe, métadonnées).
+- **CSS** (`lib/submission_view_page.css`) : règles portées par `#validator-data` (et non par une classe `body`, ce qui garantissait leur application quel que soit le `nav_key`), bandeau de groupe coloré, cartes teintées avec bordure latérale, tooltip sombre sans JavaScript aligné sur la convention `.sub-tip` de « Mes demandes » (`pointer-events: none`, `prefers-reduced-motion`). Les classes mortes `.validator-data-caption` / `.validator-answer-label` sont supprimées.
+
+### 🧪 Tests
+- `SubmissionViewRendererTest` : helper `renderValidatorData()` appelé publiquement (plus de réflexion) ; nouveaux tests sur le regroupement (un seul bandeau par groupe, ordre des groupes et des réponses), le repli « Général » (groupe vide/absent → un seul groupe, pas de bandeau vide), la hiérarchie sans « Question » / « Réponse » ni grille à deux colonnes, le tooltip (déclencheur focusable, `aria-describedby` ↔ `id`, `role="tooltip"`, texte présent **une seule fois**), l'absence d'icône sans métadonnée, le formulaire d'édition préservé et l'échappement du groupe/libellé.
+- `CssCoverageTest` : les classes `validator-*` produites en lecture **et** en édition doivent exister dans `lib/submission_view_page.css`.
+- `tests/regression/Bug08_NoIsoDatesTest.php` : la vérification du contrôleur suit le déplacement du code — elle contrôle la délégation à `renderValidatorData()` (conversion centralisée) et l'absence d'échappement brut de `filled_at`, au lieu du bloc inline disparu.
+
+### ✅ Validation
+_Runs effectués localement avant la consigne « la CI porte les tests » ; aucun test/gate relancé ensuite._
+- `php -l` sur les 6 fichiers PHP modifiés.
+- `php vendor/bin/phpunit` complet : **1910 tests / 6549 assertions, 0 échec** (2 dépréciations préexistantes, hors périmètre). Ciblés : `SubmissionViewRendererTest` (32), `CssCoverageTest` (14), `SubmissionViewContextTest` (5).
+- `tests/regression/run_all.php` : **17/17** (dont Bug08).
+- `phpstan` level 8 sur les fichiers modifiés : 0 erreur. `rector --dry-run` : aucun changement.
+- Autoload versionné restauré à son état `--no-dev` après les tests (`vendor/composer/` remis à l'identique, `autoload_files.php` supprimé).
+
 ## [10.42.59] — 2026-11-27
 _Résumé : la zone des données renseignées par les validateurs devient une fiche métier lisible pour les agents non techniques._
 

@@ -123,6 +123,17 @@ final class SubmissionViewController extends BaseController
 
         $validatorData = $this->submissionRepo->getValidatorDataOrdered($subId);
 
+        // Métadonnées de champs (libellé + carte/thème) : alimente la fiche
+        // verticale regroupée par `card_group` du renderer. Une seule requête,
+        // aucune donnée persistée n'est modifiée.
+        $fieldInfo = [];
+        foreach ($this->formRepo->getFields((string) $sub['form_id']) as $formField) {
+            $fieldInfo[(string) $formField['field_name']] = [
+                'card_group' => (string) $formField['card_group'],
+                'label'      => (string) $formField['label'],
+            ];
+        }
+
         $renderer = new \App\Render\SubmissionViewRenderer();
         $workflowHtml = $renderer->renderWorkflowDiagram($renderedSteps, $status);
 
@@ -191,21 +202,7 @@ final class SubmissionViewController extends BaseController
 
   <!-- Informations recueillies pendant l'instruction -->
   <?php if ($validatorData !== [] && $canEditValidator): ?>
-  <div class="card u-bor" id="validator-data">
-    <h2><span aria-hidden="true">📝</span> Informations recueillies pendant l’instruction</h2>
-    <p class="hint mb-1-2">Réponses saisies par les validateurs au cours du circuit.</p>
-    <div class="data-grid">
-      <?php foreach ($validatorData as $vd): ?>
-        <div class="data-item validator-data-item">
-          <div class="data-label"><span class="validator-data-caption">Question</span><?= \App\Core\App::html()->escape($vd['field_label'] ?? $vd['field_name']) ?></div>
-          <div class="validator-answer-label">Réponse</div>
-          <div class="data-value"><?= \App\Core\App::html()->escape($vd['value']) ?></div>
-          <?php $trace = []; if (($vd['filled_by_email'] ?? '') !== '') $trace[] = 'Renseigné par ' . \App\Core\App::html()->displayUser((string) $vd['filled_by_email']); if (($vd['step_label'] ?? '') !== '') $trace[] = 'étape : ' . \App\Core\App::html()->escape((string) $vd['step_label']); if (($vd['filled_at'] ?? '') !== '') $trace[] = 'le ' . \App\Core\App::html()->escape(\App\Core\App::html()->formatDateTimeFr((string) $vd['filled_at'])); ?>
-          <?php if ($trace !== []): ?><div class="validator-trace"><?= implode(' — ', $trace) ?></div><?php endif; ?>
-        </div>
-      <?php endforeach; ?>
-    </div>
-  </div>
+  <?= $renderer->renderValidatorData($validatorData, $fieldInfo, $canEditValidator, $subId) ?>
   <?php endif; ?>
 
   <!-- Actions -->

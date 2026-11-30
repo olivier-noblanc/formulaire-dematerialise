@@ -186,17 +186,23 @@ function run_bug08_test(): bool {
     if ($r['ok']) $successes[] = 'SubmissionViewRenderer.php (filled_at)';
     else $failures[] = $r['msg'];
 
-    // ── 10. SubmissionViewController.php — filled_at doit passer par formatDateTimeFr() ──
-    // D1 (audit 2026-09-15) : même tableau inline côté contrôleur.
-    $r = bug08_check_date_format(
-        $root . '/src/Controller/SubmissionViewController.php',
-        "\$vd['filled_at']",
-        '/formatDateTimeFr\s*\(/',
-        '/escape\s*\(\s*\$vd\[\'filled_at\'\]/',
-        'SubmissionViewController.php : filled_at'
-    );
-    if ($r['ok']) $successes[] = 'SubmissionViewController.php (filled_at)';
-    else $failures[] = $r['msg'];
+    // ── 10. SubmissionViewController.php — fiche validateurs déléguée au renderer ──
+    // D1 (audit 2026-09-15) : le bloc inline du contrôleur affichait filled_at
+    // brut. La fiche verticale regroupée par thème a supprimé ce bloc : le
+    // contrôleur délègue à SubmissionViewRenderer::renderValidatorData(), où la
+    // conversion UTC → Europe/Paris de filled_at est vérifiée en #9. Aucune date
+    // de traçabilité ne doit donc réapparaître échappée telle quelle ici.
+    $ctrlFile = $root . '/src/Controller/SubmissionViewController.php';
+    $ctrlZone = is_file($ctrlFile) ? (string) file_get_contents($ctrlFile) : '';
+    if ($ctrlZone === '') {
+        $failures[] = 'SubmissionViewController.php introuvable';
+    } elseif (!str_contains($ctrlZone, '->renderValidatorData(')) {
+        $failures[] = 'SubmissionViewController.php : la fiche des validateurs doit déléguer à SubmissionViewRenderer::renderValidatorData() (rendu unique, conversion filled_at centralisée)';
+    } elseif (preg_match('/escape\s*\(\s*\$vd\[[\'"]filled_at[\'"]\]/', $ctrlZone) === 1) {
+        $failures[] = 'SubmissionViewController.php : filled_at ne doit jamais être échappé brut (date ISO au lieu de d/m/Y à H:i)';
+    } else {
+        $successes[] = 'SubmissionViewController.php (fiche validateurs déléguée au renderer)';
+    }
 
     if (!empty($failures)) {
         echo "  ❌ Bug08 — " . count($failures) . " vérification(s) échouée(s) sur " . (count($failures) + count($successes)) . " :\n";
