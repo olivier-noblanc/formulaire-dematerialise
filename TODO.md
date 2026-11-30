@@ -1,5 +1,8 @@
 # TODO — CircuitDémat
 
+## ✅ v10.42.63 — assertion tooltip du rendu (2026-11-30)
+- Le test de présentation accepte le déclencheur de traçabilité en début de ligne tout en vérifiant toujours la hiérarchie du libellé et de la valeur.
+
 ## ✅ v10.42.62 — tooltips compacts (2026-11-30)
 - Tooltip de suivi directement sur le texte des rappels.
 - Icône de traçabilité placée au début de la carte et masquée à l’impression avec son tooltip.

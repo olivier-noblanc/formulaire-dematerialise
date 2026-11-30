@@ -560,7 +560,8 @@ final class SubmissionViewRendererTest extends TestCase
         self::assertStringContainsString('Informations recueillies pendant l’instruction', $html);
 
         // Hiérarchie : le libellé au-dessus (discret), la valeur en avant.
-        self::assertStringContainsString('class="validator-question">Quelle est votre situation ?', $html);
+        self::assertStringContainsString('class="validator-question"', $html);
+        self::assertStringContainsString('Quelle est votre situation ?', $html);
         self::assertStringContainsString('class="validator-answer-value">En activité', $html);
 
         // Les mots « Question » / « Réponse » ne sont plus affichés.

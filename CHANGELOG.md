@@ -1,5 +1,11 @@
 # Changelog — CircuitDémat
 
+## [10.42.63] — 2026-11-30
+_Résumé : le test de rendu accepte désormais l’icône de traçabilité placée au début du libellé, conformément à la fiche compacte._
+
+### 🧪 Tests
+- **`SubmissionViewRendererTest`** : assertion assouplie pour vérifier séparément la classe du libellé et son texte, sans imposer l’absence du déclencheur tooltip devant le libellé.
+
 ## [10.42.62] — 2026-11-30
 _Résumé : les détails de traçabilité restent compacts à l’impression et les rappels disposent d’un tooltip directement sur leur texte._
 
