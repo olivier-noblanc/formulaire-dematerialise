@@ -1,5 +1,11 @@
 # Changelog — CircuitDémat
 
+## [10.42.61] — 2026-11-30
+_Résumé : la page de consultation d’une soumission n’affiche plus de boutons « Modifier » dans la fiche des informations recueillies._
+
+### 🐛 Correctifs
+- **`submission_view` en lecture seule** (`src/Controller/SubmissionViewController.php`) : la fiche affiche les données validateurs à tous les utilisateurs autorisés à consulter la soumission, mais lui transmet toujours `can_edit=false`. Les droits admin/propriétaire ne transforment plus cette page de consultation en formulaire d’édition.
+
 ## [10.42.60] — 2026-11-30
 _Résumé : la zone des données renseignées par les validateurs devient une fiche verticale regroupée par thème (`card_group`) — une seule colonne, bandeau par groupe, cartes teintées, et traçabilité déplacée dans un tooltip CSS accessible._
 

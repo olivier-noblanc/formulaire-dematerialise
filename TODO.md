@@ -1,5 +1,9 @@
 # TODO — CircuitDémat
 
+## ✅ v10.42.61 — submission_view strictement en lecture seule (2026-11-30)
+- Suppression des boutons « Modifier » de la fiche des informations recueillies sur `submission_view`.
+- Les droits d’accès à la soumission restent inchangés ; seule l’édition dans cette page est désactivée.
+
 ## ✅ v10.42.60 — fiche verticale regroupée des données validateurs (2026-11-30)
 | Tâche | Détail |
 |-------|--------|

@@ -53,8 +53,6 @@ final class SubmissionViewController extends BaseController
             $isValidator = $this->tokenRepo->existsForSubmissionAndEmail($subId, $user);
         }
 
-        $canEditValidator = $isAdmin || $isFormOwner;
-
         // Message d'action one-shot (PRG) : posé par un POST puis affiché sur le GET suivant.
         $actionMsg = (string) ($_SESSION['_flash_action'] ?? '');
         if ($actionMsg !== '') {
@@ -201,8 +199,8 @@ final class SubmissionViewController extends BaseController
   <?php endif; ?>
 
   <!-- Informations recueillies pendant l'instruction -->
-  <?php if ($validatorData !== [] && $canEditValidator): ?>
-  <?= $renderer->renderValidatorData($validatorData, $fieldInfo, $canEditValidator, $subId) ?>
+  <?php if ($validatorData !== []): ?>
+  <?= $renderer->renderValidatorData($validatorData, $fieldInfo, false, $subId) ?>
   <?php endif; ?>
 
   <!-- Actions -->
