@@ -10,8 +10,6 @@ use App\Enum\SubmissionStatus;
 use App\Enum\ValidationAction;
 use App\Forms\SubmissionData;
 
-use function Safe\json_decode;
-
 /**
  * Rendu de la page « Mes validations » (dashboard validateur).
  */
