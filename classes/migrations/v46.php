@@ -94,7 +94,7 @@ function apply_migration_v46(PDO $pdo, int $current_version): int
             throw new RuntimeException('v46: notify_who CHECK missing after rebuild');
         }
 
-        $pdo->exec("INSERT INTO schema_version (version, applied_at) VALUES (46, datetime('now'))");
+        _dbm_record_version($pdo, 46);
         $pdo->exec('COMMIT');
         return 46;
     } catch (Throwable $e) {

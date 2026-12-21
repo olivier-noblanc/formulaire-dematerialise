@@ -82,7 +82,7 @@ function apply_migration_v48(PDO $pdo, int $current_version): int
         throw new RuntimeException('v48: unique index idx_ff_form_field_name missing after creation');
     }
 
-    $pdo->exec("INSERT INTO schema_version (version, applied_at) VALUES (48, datetime('now'))");
+    _dbm_record_version($pdo, 48);
 
     return 48;
 }

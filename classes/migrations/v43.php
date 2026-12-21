@@ -55,7 +55,7 @@ function apply_migration_v43(PDO $pdo, int $current_version): int
         $pdo->exec('DROP TRIGGER IF EXISTS check_submissions_status_update');
         $pdo->exec("CREATE TRIGGER check_submissions_status_insert BEFORE INSERT ON submissions WHEN NEW.status IS NULL OR NEW.status NOT IN ($statusSql) BEGIN SELECT RAISE(ABORT, 'Invalid submissions.status'); END");
         $pdo->exec("CREATE TRIGGER check_submissions_status_update BEFORE UPDATE OF status ON submissions WHEN NEW.status IS NULL OR NEW.status NOT IN ($statusSql) BEGIN SELECT RAISE(ABORT, 'Invalid submissions.status'); END");
-        $pdo->exec("INSERT INTO schema_version (version, applied_at) VALUES (43, datetime('now'))");
+        _dbm_record_version($pdo, 43);
         $pdo->exec('COMMIT');
         return 43;
     } catch (Throwable $e) {

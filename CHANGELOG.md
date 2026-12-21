@@ -1,5 +1,14 @@
 # Changelog — CircuitDémat
 
+## [10.44.1] — 2026-12-21
+_Résumé : correctif de production — `UNIQUE constraint failed: schema_version.version` à l'ouverture de la base quand plusieurs requêtes migrent en parallèle._
+
+### 🐛 Correctifs
+- **Cause racine (TOCTOU)** : `db_migrate()` est exécuté à l'ouverture de la première connexion PDO de **chaque** requête (`Database::getPdo()`). Deux processus pouvaient lire la même version courante et franchir le même garde `version < N` avant que le premier n'ait commité ; le second insérait alors une version déjà présente et la PRIMARY KEY de `schema_version` levait `UNIQUE constraint failed: schema_version.version`. `v49` était la seule migration atteignable sur une base au niveau 48 à enregistrer sa version sans condition.
+- **Enregistrement idempotent et sûr en concurrence** : nouveau point d'écriture unique `_dbm_record_version()` (`classes/migrations/schema_version_recorder.php`), qui utilise `INSERT ... SELECT ... WHERE NOT EXISTS` — atomique sous le verrou d'écriture SQLite, la connexion qui arrive en second relit l'état déjà commité et n'insère rien. Toutes les migrations versionnées (v43 → v50) passent par ce helper ; plus aucune n'écrit `schema_version` avec un `INSERT ... VALUES` brut.
+- **Aucune erreur masquée** : le helper lève toujours sur un schéma absent/corrompu ; un test le vérifie explicitement.
+- **Diagnostic technique d'échec de migration** (`_dbm_apply_required()`) : journalise migration, fonction, fichier, ligne, version courante, exception et `previous` (sapi + pid pour corréler dans les logs IIS), puis **relance l'exception d'origine** — le type attendu par les appelants (`PDOException`, `RuntimeException`) est préservé.
+
 ## [10.44.0] — 2026-12-21
 _Résumé : l’ajout ou le retrait d’un destinataire d’étape peut être propagé aux demandes déjà en cours, sur choix explicite de l’admin, sans doublon de jeton et sans envoi SMTP direct._
 
