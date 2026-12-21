@@ -9,6 +9,24 @@ namespace App\Repository;
  */
 trait TokenWriteQueriesTrait
 {
+    public function enqueueWorkflowNotification(
+        string $id,
+        string $submissionId,
+        ?string $stepId,
+        ?string $tokenId,
+        string $recipientEmail,
+        string $subject,
+        string $body,
+        string $idempotencyKey,
+        string $createdAt
+    ): bool {
+        return $this->execute(
+            'INSERT OR IGNORE INTO workflow_notifications
+             (id, submission_id, step_id, token_id, recipient_email, subject, body, idempotency_key, status, created_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, \'pending\', ?)',
+            [$id, $submissionId, $stepId, $tokenId, $recipientEmail, $subject, $body, $idempotencyKey, $createdAt]
+        );
+    }
     /**
      * @param array<int, string> $submissionIds
      */

@@ -28,6 +28,8 @@ require_once __DIR__ . '/migrations/v45.php';
 require_once __DIR__ . '/migrations/v46.php';
 require_once __DIR__ . '/migrations/v47.php';
 require_once __DIR__ . '/migrations/v48.php';
+require_once __DIR__ . '/migrations/v49_global_step_closure.php';
+require_once __DIR__ . '/migrations/v50_workflow_notifications.php';
 
 // ── Helper query (utilisé par toutes les migrations) ──
 
@@ -82,4 +84,6 @@ function db_migrate(PDO $pdo): void {
     $current_version = _dbm_apply_required($pdo, $current_version, 'apply_migration_v46', 46);
     _dbm_apply_required($pdo, $current_version, 'apply_migration_v47', 47);
     _dbm_apply_required($pdo, $current_version, 'apply_migration_v48', 48);
+    $current_version = _dbm_apply_required($pdo, $current_version, 'apply_migration_v49_global_step_closure', 49);
+    _dbm_apply_required($pdo, $current_version, 'apply_migration_v50_workflow_notifications', 50);
 }

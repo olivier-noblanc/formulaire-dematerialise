@@ -129,6 +129,16 @@ final class TokenValidationHandlerTransactionTest extends Base
             new TokenRepository($this->db),
             new SubmissionRepository($this->db),
             new MailService(new MailRepository($this->db), $settings),
+            new \App\Workflow\WorkflowAdvancer(
+                $settings,
+                new MailService(new MailRepository($this->db), $settings),
+                new \App\Forms\FieldService(),
+                new \App\Workflow\ConditionEvaluator(),
+                new \App\Workflow\RecipientResolver($settings, new SubmissionRepository($this->db), new \App\Repository\FormRepository($this->db)),
+                new SubmissionRepository($this->db),
+                new TokenRepository($this->db),
+                new \App\Repository\FormRepository($this->db),
+            ),
         );
     }
 }

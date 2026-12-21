@@ -22,6 +22,7 @@ final readonly class TokenValidationHandler
         private TokenRepository $tokenRepository,
         private SubmissionRepository $submissionRepository,
         private MailService $mailService,
+        private WorkflowAdvancer $workflowAdvancer,
     ) {}
 
     /**
@@ -160,6 +161,21 @@ final readonly class TokenValidationHandler
                 return ['status' => 'data_conflict', 'data' => $t];
             }
 
+            if ($action === ValidationAction::Refuser->value) {
+                $agentEmail = $t['submitted_by'] ?? '';
+                if (filter_var($agentEmail, FILTER_VALIDATE_EMAIL) !== false) {
+                    $subject = 'Demande refusée — ' . ($t['form_label'] ?? '');
+                    $body = '<h2 style="color:#c0392b;">Demande refusée</h2>'
+                        . '<p>Votre demande <strong>' . \App\Core\App::html()->escape($t['form_label'] ?? '') . '</strong> a été refusée à l\'étape <strong>' . \App\Core\App::html()->escape($t['step_label']) . '</strong>.</p>'
+                        . ($comment === '' || $comment === '0' ? '' : '<p><strong>Motif :</strong> ' . \App\Core\App::html()->escape($comment) . '</p>');
+                    $enqueued = $this->tokenRepository->enqueueWorkflowNotification(
+                        \generate_uuid(), $t['submission_id'], $t['step_id'], $t['id'], $agentEmail,
+                        $subject, $this->mailService->renderEmailTemplate('Demande refusée', $body),
+                        'workflow-refusal:' . $t['submission_id'] . ':' . $t['id'], gmdate('Y-m-d H:i:s')
+                    );
+                    if (!$enqueued) throw new \RuntimeException('Impossible d’enregistrer la notification de refus workflow.');
+                }
+            }
             $this->tokenRepository->commit();
         } catch (\Throwable $e) {
             // BUG3 fix (audit 2026-09) : une exception Throwable remontant entre
@@ -176,20 +192,91 @@ final readonly class TokenValidationHandler
         }
 
         // Emails et advanceWorkflow APRES le commit (side effects hors transaction)
-        if ($action === ValidationAction::Refuser->value) {
-            $agentEmail = $t['submitted_by'] ?? '';
-            if (filter_var($agentEmail, FILTER_VALIDATE_EMAIL) !== false) {
-                $subject = 'Demande refusée — ' . ($t['form_label'] ?? '');
-                $body = '<h2 style="color:#c0392b;">Demande refusée</h2>'
-                    . '<p>Votre demande <strong>' . \App\Core\App::html()->escape($t['form_label'] ?? '') . '</strong> a été refusée à l\'étape <strong>' . \App\Core\App::html()->escape($t['step_label']) . '</strong>.</p>'
-                    . ($comment === '' || $comment === '0' ? '' : '<p><strong>Motif :</strong> ' . \App\Core\App::html()->escape($comment) . '</p>');
-                $this->mailService->send($agentEmail, $subject, $this->mailService->renderEmailTemplate('Demande refusée', $body));
-            }
-        } else {
+        if ($action !== ValidationAction::Refuser->value) {
             $advanceWorkflow($t['submission_id']);
         }
 
         $t['done_at'] = gmdate('Y-m-d H:i:s');
         return ['status' => 'ok', 'data' => $t];
+    }
+
+    public function validateStepGlobally(string $token, ?string $actor): array
+    {
+        if (preg_match('/^[a-f0-9]{64}$/', $token) !== 1) return ['status' => 'invalid'];
+        $context = $this->tokenRepository->findGlobalValidationContext($token);
+        if ($context === null) return ['status' => 'invalid'];
+        if ($context['invalidated_at'] !== null) return ['status' => 'invalidated'];
+        if ($context['done_at'] !== null) return ['status' => 'already_done'];
+        if ($context['expires_at'] !== null && strtotime($context['expires_at'] . ' UTC') < time()) return ['status' => 'expired'];
+        if ($context['closed_at'] !== null || $context['submission_status'] !== \App\Enum\SubmissionStatus::EnCours->value || $context['step_active'] !== 1) return ['status' => 'closed'];
+        if ($this->tokenRepository->countEffectiveRecipientsForStep($context['submission_id'], $context['step_id']) < 2) return ['status' => 'not_multi_recipient'];
+
+        $closureId = \generate_uuid();
+        $now = gmdate('Y-m-d H:i:s');
+        $ownsTransaction = !$this->tokenRepository->inTransaction();
+        if ($ownsTransaction) {
+            $this->tokenRepository->beginImmediateTransaction();
+        }
+        try {
+            $fresh = $this->tokenRepository->findGlobalValidationContext($token);
+            if ($fresh === null) {
+                if ($ownsTransaction) $this->tokenRepository->rollBack();
+                return ['status' => 'invalid'];
+            }
+            if ($fresh['invalidated_at'] !== null || $fresh['done_at'] !== null) {
+                if ($ownsTransaction) $this->tokenRepository->rollBack();
+                return ['status' => 'invalidated'];
+            }
+            if ($fresh['expires_at'] !== null && strtotime($fresh['expires_at'] . ' UTC') < time()) {
+                if ($ownsTransaction) $this->tokenRepository->rollBack();
+                return ['status' => 'expired'];
+            }
+            if ($fresh['closed_at'] !== null || $fresh['submission_status'] !== \App\Enum\SubmissionStatus::EnCours->value || $fresh['step_active'] !== 1) {
+                if ($ownsTransaction) $this->tokenRepository->rollBack();
+                return ['status' => 'closed'];
+            }
+            if ((int) $fresh['step_recipient_count'] < 2 || (int) $fresh['closure_exists'] !== 0) {
+                if ($ownsTransaction) $this->tokenRepository->rollBack();
+                return ['status' => (int) $fresh['closure_exists'] !== 0 ? 'closed' : 'not_multi_recipient'];
+            }
+            if ($this->tokenRepository->insertGlobalClosure($closureId, $fresh['submission_id'], $fresh['step_id'], $fresh['token_id'], $actor, $now) !== 1) {
+                if ($ownsTransaction) $this->tokenRepository->rollBack();
+                return ['status' => 'closed'];
+            }
+            // Garde anti-course (TDD ValidateStepGloballyTest) : la relecture
+            // pré-vol peut être périmée à la frontière d'écriture du verrou
+            // d'étape. Une clôture concurrente survenue entre cette relecture
+            // et l'insertion du verrou gagne toujours : on annule TOUT (aucune
+            // donnée, aucune invalidation, aucun audit, aucune notification) et
+            // on remonte un conflit à l'appelant.
+            $stateAfterClosure = $this->submissionRepository->findStateById($fresh['submission_id']);
+            if ($stateAfterClosure === null
+                || $stateAfterClosure['closed_at'] !== null
+                || $stateAfterClosure['status'] !== \App\Enum\SubmissionStatus::EnCours->value) {
+                if (!$ownsTransaction) {
+                    // Impossible d'annuler l'écriture du verrou dans une
+                    // transaction qui ne nous appartient pas : l'appelant doit
+                    // rollback, jamais continuer avec un état à moitié écrit.
+                    throw new \RuntimeException('Clôture concurrente détectée pendant la validation globale : transaction appelante à annuler.');
+                }
+                $this->tokenRepository->rollBack();
+                return ['status' => 'conflict'];
+            }
+            $appended = $this->submissionRepository->appendToDataJson($fresh['submission_id'], static function (array $data) use ($fresh, $actor, $now): array {
+                $data['validations'][] = ['action' => ValidationAction::ValiderEtape->value, 'scope' => 'global', 'step_id' => $fresh['step_id'], 'token_id' => $fresh['token_id'], 'done_by' => $actor ?? '', 'date' => $now];
+                return $data;
+            });
+            if (!$appended) {
+                throw new \RuntimeException('Impossible d’enregistrer l’historique de validation globale.');
+            }
+            $this->tokenRepository->invalidateActiveTokensForStep($fresh['submission_id'], $fresh['step_id'], $now);
+            \App\Core\App::audit()->log('validation_step_global', 'submission:' . $fresh['submission_id'], 'step_id=' . $fresh['step_id'] . ';closure_id=' . $closureId . ';token_id=' . $fresh['token_id'], $actor ?? '');
+            $this->workflowAdvancer->advanceInTransaction($fresh['submission_id']);
+            if ($ownsTransaction) $this->tokenRepository->commit();
+            return ['status' => 'ok', 'closure_id' => $closureId];
+        } catch (\Throwable $e) {
+            if ($ownsTransaction && $this->tokenRepository->inTransaction()) $this->tokenRepository->rollBack();
+            throw $e;
+        }
     }
 }

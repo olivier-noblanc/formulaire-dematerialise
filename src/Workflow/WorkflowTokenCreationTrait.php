@@ -12,7 +12,6 @@ namespace App\Workflow;
  * $tokenRepository, $mailService, helpers privés) sont fournies par la classe
  * qui utilise ce trait (WorkflowAdvancer).
  *
- * @phpstan-type WorkflowNotification array{to: string, subject: string, submission: array<string, mixed>, step_label: string, token: string}
  */
 trait WorkflowTokenCreationTrait
 {
@@ -22,7 +21,6 @@ trait WorkflowTokenCreationTrait
      * @param list<array{step_id: string, step_label: string, ordre: int, actif: int, condition: string, recipient_emails: string}> $groupe
      * @param array<string, list<string|null>> $tokensByStep map step_id => [done_at values] (sera mutée in-place pour les nouveaux tokens)
      * @param array{id: string, form_id: string, data: string, submitted_by: string, submitted_at: string|null, closed_at: string|null, status: string, admin_comment: string, rgpd_consent: int|null, form_label: string} $submission
-     * @param list<WorkflowNotification> $notifications notifications accumulées, à envoyer après le commit (B3)
      */
     private function createTokensForGroup(
         mixed $groupe,
@@ -31,7 +29,6 @@ trait WorkflowTokenCreationTrait
         string $submissionId,
         string $now,
         string $expiresAt,
-        array &$notifications
     ): bool {
         $formData = json_decode($submission['data'] ?? '{}', true) ?? [];
         $validatorData = $this->getValidatorDataForEvaluation($submissionId);
@@ -90,13 +87,15 @@ trait WorkflowTokenCreationTrait
                 }
 
                 $subject = '[Action requise] ' . ($submission['form_label'] ?? '') . ' — ' . $step['step_label'];
-                $notifications[] = [
-                    'to' => $rawEmail,
-                    'subject' => $subject,
-                    'submission' => $submission,
-                    'step_label' => $step['step_label'],
-                    'token' => $token,
-                ];
+                $body = $this->mailService->buildValidationEmail($submission, $step['step_label'], $token);
+                $enqueued = $this->tokenRepository->enqueueWorkflowNotification(
+                    $this->generateUuid(), $submissionId, $step['step_id'], $tokenRowId,
+                    $rawEmail, $subject, $body,
+                    'workflow-step:' . $submissionId . ':' . $step['step_id'] . ':' . strtolower($rawEmail), $now
+                );
+                if (!$enqueued) {
+                    throw new \RuntimeException('Impossible d’enregistrer la notification workflow.');
+                }
                 $tokenCreated = true;
                 $createdForStep = true;
                 $tokensByStep[$step['step_id']][] = null; // done_at IS NULL pour le nouveau token
@@ -123,21 +122,4 @@ trait WorkflowTokenCreationTrait
         return $tokenCreated;
     }
 
-    /**
-     * Envoie les notifications accumulées pendant la transaction, après commit.
-     *
-     * B3 (audit 2026-09-14) : l'I/O SMTP ne doit pas être exécutée dans la
-     * transaction SQLite (verrou d'écriture tenu pendant l'I/O réseau).
-     *
-     * @param list<WorkflowNotification> $notifications
-     */
-    private function flushNotifications(array $notifications): void
-    {
-        foreach ($notifications as $n) {
-            $body = $this->mailService->buildValidationEmail($n['submission'], $n['step_label'], $n['token']);
-            if (!$this->mailService->send($n['to'], $n['subject'], $body)) {
-                error_log("WorkflowAdvancer: mail failed for token {$n['token']} to {$n['to']}");
-            }
-        }
-    }
 }

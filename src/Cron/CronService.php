@@ -65,6 +65,9 @@ final class CronService
                 // externe). Le backoff de 15 min est porté par next_retry_at.
                 \App\Core\App::getInstance()->get(\App\Mail\MailService::class)->replayOutbox();
             }],
+            'workflow_notifications' => ['interval' => 60, 'callback' => function (): void {
+                \App\Core\App::getInstance()->get(\App\Workflow\WorkflowNotificationWorker::class)->run();
+            }],
         ];
 
         $due = [];
