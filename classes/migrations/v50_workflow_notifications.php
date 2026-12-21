@@ -30,6 +30,6 @@ function apply_migration_v50_workflow_notifications(PDO $pdo, int $currentVersio
     }
     $pdo->exec('CREATE INDEX IF NOT EXISTS idx_workflow_notifications_ready ON workflow_notifications(status, next_retry_at, created_at)');
     if ($currentVersion >= 50 && $currentVersion < 900) return $currentVersion;
-    $pdo->exec('INSERT INTO schema_version (version, applied_at) SELECT 50, datetime(\'now\') WHERE NOT EXISTS (SELECT 1 FROM schema_version WHERE version = 50)');
+    _dbm_record_version($pdo, 50);
     return 50;
 }

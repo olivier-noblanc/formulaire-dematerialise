@@ -39,7 +39,7 @@ function apply_migration_v45(PDO $pdo, int $current_version): int
         if ($remaining !== 0) {
             throw new RuntimeException('v45: legacy unique index still present');
         }
-        $pdo->exec("INSERT INTO schema_version (version, applied_at) VALUES (45, datetime('now'))");
+        _dbm_record_version($pdo, 45);
         $pdo->exec('COMMIT');
         return 45;
     } catch (Throwable $e) {

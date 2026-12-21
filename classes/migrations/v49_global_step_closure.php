@@ -18,7 +18,7 @@ function apply_migration_v49_global_step_closure(PDO $pdo, int $currentVersion):
             UNIQUE(submission_id, step_id)
         )");
         $pdo->exec('CREATE INDEX IF NOT EXISTS idx_workflow_step_closures_submission_step ON workflow_step_closures(submission_id, step_id)');
-        $pdo->exec("INSERT INTO schema_version (version, applied_at) VALUES (49, datetime('now'))");
+        _dbm_record_version($pdo, 49);
         $pdo->commit();
         return 49;
     } catch (Throwable $e) {

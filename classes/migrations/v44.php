@@ -60,7 +60,7 @@ function apply_migration_v44(PDO $pdo, int $current_version): int
         $pdo->exec('ALTER TABLE form_fields_new RENAME TO form_fields');
         $pdo->exec('CREATE INDEX IF NOT EXISTS idx_ff_form ON form_fields(form_id)');
         $pdo->exec('CREATE INDEX IF NOT EXISTS idx_ff_filled_by ON form_fields(form_id,filled_by)');
-        $pdo->exec("INSERT INTO schema_version (version, applied_at) VALUES (44, datetime('now'))");
+        _dbm_record_version($pdo, 44);
         $pdo->exec('COMMIT');
         return 44;
     } catch (Throwable $e) {
