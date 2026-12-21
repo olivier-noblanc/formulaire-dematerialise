@@ -18,6 +18,9 @@ declare(strict_types=1);
  *   - v50_workflow_notifications.php   : outbox transactionnelle des envois
  *   - schema_version_recorder.php      : enregistrement idempotent de la
  *                                        version (point d'écriture unique)
+ *   - migration_diagnostics.php        : journal [DBMIG] structuré (cause
+ *                                        classifiée, corrélation, redaction)
+ *                                        des échecs de migration
  *
  * Les versions v1 à v41 sont squashées dans la baseline 42.
  *
@@ -34,6 +37,7 @@ const DBM_LATEST_SCHEMA_VERSION = 50;
 
 // ── Chargement des modules de migration ──
 require_once __DIR__ . '/migrations/schema_version_recorder.php';
+require_once __DIR__ . '/migrations/migration_diagnostics.php';
 require_once __DIR__ . '/migrations/schema_initial.php';
 require_once __DIR__ . '/migrations/v43.php';
 require_once __DIR__ . '/migrations/v44.php';
@@ -89,35 +93,33 @@ function _dbm_callable_name(callable $migration): string
 /**
  * Execute one migration and refuse to continue unless it reaches its target.
  *
- * En cas d'échec, le contexte technique (migration, fonction, fichier, ligne,
- * version courante, exception et `previous`) est journalisé puis l'exception
- * d'origine est **relancée telle quelle** : le type attendu par les appelants
- * (`PDOException`, `RuntimeException`) est préservé et aucune erreur réelle
- * n'est avalée.
+ * En cas d'échec, le contexte technique est journalisé en une ligne `[DBMIG]`
+ * structurée (cause classifiée, versions, corrélation, message et trace
+ * redactés) puis l'exception d'origine est **relancée telle quelle** : le type
+ * attendu par les appelants (`PDOException`, `RuntimeException`) est préservé
+ * et aucune erreur réelle n'est avalée.
+ *
+ * Une migration qui n'atteint pas sa cible est un échec du type « migration
+ * incomplète » : aucune SQL n'étant en cause, l'exception levée est enrichie
+ * (`MigrationDiagnosticException`, même famille `RuntimeException`).
  *
  * @param callable(PDO, int): int $migration
  */
 function _dbm_apply_required(PDO $pdo, int $current_version, callable $migration, int $target_version): int
 {
+    $context = _dbm_migration_context(
+        'v' . $target_version,
+        _dbm_callable_name($migration),
+        __FILE__,
+        __LINE__,
+        $target_version,
+        $current_version,
+    );
+
     try {
         $next_version = $migration($pdo, $current_version);
     } catch (Throwable $e) {
-        $previous = $e->getPrevious();
-        $pid = getmypid();
-        error_log(sprintf(
-            '[DBM] migration v%d (%s) failed: current=%d file=%s:%d error=%s previous=%s sapi=%s pid=%d',
-            $target_version,
-            _dbm_callable_name($migration),
-            $current_version,
-            $e->getFile(),
-            $e->getLine(),
-            $e::class . ': ' . $e->getMessage(),
-            $previous instanceof Throwable
-                ? $previous::class . ': ' . $previous->getMessage() . ' in ' . $previous->getFile() . ':' . $previous->getLine()
-                : 'none',
-            PHP_SAPI,
-            $pid === false ? 0 : $pid
-        ));
+        _dbm_report_migration_failure($pdo, $context, $e, 'execute_migration');
 
         throw $e;
     }
@@ -125,7 +127,15 @@ function _dbm_apply_required(PDO $pdo, int $current_version, callable $migration
     // A database may already be beyond this migration; that is a successful
     // no-op. Only a returned lower version means the migration failed.
     if ($next_version < $target_version) {
-        throw new RuntimeException("Migration v{$target_version} did not reach version {$target_version}");
+        throw _dbm_migration_failure(
+            $pdo,
+            $context,
+            new RuntimeException(
+                "Migration v{$target_version} did not reach version {$target_version} (retour: v{$next_version})"
+            ),
+            'apply_required',
+            'migration_incomplete',
+        );
     }
 
     return $next_version;
@@ -134,18 +144,43 @@ function _dbm_apply_required(PDO $pdo, int $current_version, callable $migration
 /**
  * Applique toutes les migrations SQLite dans l'ordre.
  *
- * Étapes : baseline v42 puis migrations v43, v44, v45, v46, v47 et v48.
+ * Étapes : baseline v42 puis migrations v43 à v50.
+ *
+ * Un identifiant de corrélation est ouvert par exécution. Tout échec non déjà
+ * journalisé par `_dbm_apply_required()` (baseline comprise) est journalisé ici
+ * en une ligne `[DBMIG]`, puis l'exception d'origine est relancée inchangée.
  *
  * @param PDO $pdo Connexion PDO
  */
-function db_migrate(PDO $pdo): void {
-    $current_version = apply_schema_initial($pdo);
-    $current_version = _dbm_apply_required($pdo, $current_version, 'apply_migration_v43', 43);
-    $current_version = _dbm_apply_required($pdo, $current_version, 'apply_migration_v44', 44);
-    $current_version = _dbm_apply_required($pdo, $current_version, 'apply_migration_v45', 45);
-    $current_version = _dbm_apply_required($pdo, $current_version, 'apply_migration_v46', 46);
-    _dbm_apply_required($pdo, $current_version, 'apply_migration_v47', 47);
-    _dbm_apply_required($pdo, $current_version, 'apply_migration_v48', 48);
-    $current_version = _dbm_apply_required($pdo, $current_version, 'apply_migration_v49_global_step_closure', 49);
-    _dbm_apply_required($pdo, $current_version, 'apply_migration_v50_workflow_notifications', DBM_LATEST_SCHEMA_VERSION);
+function db_migrate(PDO $pdo): void
+{
+    _dbm_correlation_id(true);
+
+    try {
+        $current_version = apply_schema_initial($pdo);
+        $current_version = _dbm_apply_required($pdo, $current_version, 'apply_migration_v43', 43);
+        $current_version = _dbm_apply_required($pdo, $current_version, 'apply_migration_v44', 44);
+        $current_version = _dbm_apply_required($pdo, $current_version, 'apply_migration_v45', 45);
+        $current_version = _dbm_apply_required($pdo, $current_version, 'apply_migration_v46', 46);
+        _dbm_apply_required($pdo, $current_version, 'apply_migration_v47', 47);
+        _dbm_apply_required($pdo, $current_version, 'apply_migration_v48', 48);
+        $current_version = _dbm_apply_required($pdo, $current_version, 'apply_migration_v49_global_step_closure', 49);
+        _dbm_apply_required($pdo, $current_version, 'apply_migration_v50_workflow_notifications', DBM_LATEST_SCHEMA_VERSION);
+    } catch (Throwable $e) {
+        _dbm_report_migration_failure(
+            $pdo,
+            _dbm_migration_context(
+                'db_migrate',
+                'db_migrate',
+                __FILE__,
+                __LINE__,
+                0,
+                _dbm_current_schema_version($pdo),
+            ),
+            $e,
+            'db_migrate',
+        );
+
+        throw $e;
+    }
 }
