@@ -1,5 +1,26 @@
 # Changelog — CircuitDémat
 
+## [10.43.0] — 2026-12-21
+_Résumé : une étape de validation peut être clôturée pour tous ses destinataires d’un seul geste, et les emails du workflow passent par une outbox transactionnelle au lieu d’être émis pendant la transaction._
+### ✨ Améliorations
+- **Validation globale d’étape** (`ValidationAction::ValiderEtape`, valeur `valider_etape`) : nouveau bouton « Valider pour toute l’étape » sur la page d’action (`ValidateRenderer`), proposé **uniquement** si l’étape déclare au moins deux destinataires. `ValidateController::mapGlobalValidationStatus()` traduit chaque statut du moteur en message utilisateur (`not_multi_recipient`, `conflict`, `already_done`, `expired`, `closed`).
+- **Clôture sans collecte de champs** : `WorkflowEngine::validateStepGlobally()` délègue à `TokenValidationHandler::validateStepGlobally()`, qui clôt l’étape pour **tous** ses destinataires — y compris ceux qui n’ont pas répondu — sans passer par la sauvegarde des champs validateur.
+- **Verrou durable de clôture** (migration **v49**, `workflow_step_closures` avec `UNIQUE(submission_id, step_id)`) : la clôture est un CAS en base. Deux validateurs qui cliquent en même temps ne peuvent pas clôturer deux fois ; le second reçoit `conflict` (« clôturée par un autre validateur entre-temps »).
+- **Outbox transactionnelle des notifications** (migration **v50**, `workflow_notifications` : `idempotency_key` unique, `status` sous `CHECK (pending|running|sent|failed)`, `attempts` sous `CHECK (>= 0)`, `next_retry_at`) : `WorkflowAdvancer` persiste l’intention d’envoi dans la transaction au lieu d’appeler SMTP ; `WorkflowNotificationWorker::run()` émet hors transaction. Les emails de refus suivent le même chemin.
+- **Cron lazy** : 5ᵉ tâche `workflow_notifications` (60 s), qui vide l’outbox.
+- **Version de schéma à source unique** : constante `DBM_LATEST_SCHEMA_VERSION = 50` (`classes/DatabaseMigrations.php`), utilisée par `db_migrate()` **et** par les tests de migration — plus de numéro recopié en dur.
+### 🐛 Correctifs
+- **`v50` et `PRAGMA table_info()`** : passe par le helper `_dbm_q()`, qui garantit un `PDOStatement` (PHPStan `method.nonObject` sur `fetchAll()`).
+- **Expiration UTC factorisée** (`TokenValidationHandler::isExpired()`) : `validate()` et `validateStepGlobally()` appliquent le même motif (suffixe `UTC` explicite + garde sur `strtotime() === false`).
+- **Registre DI** : `WorkflowNotificationRepository` et `WorkflowNotificationWorker` enregistrés dans `helpers.php` en plus de `src/bootstrap.php` (sinon `ControllerRegistryTest::testHelpersAndBootstrapRegisterSameServices` rouge).
+### 🔒 Dépendances
+- **PHPMailer 7.1.1 → 7.5.0** (`composer.lock`) : lève les **8** avis signalés par `composer audit --no-dev` (versions affectées `< 7.4.0`, dont l’injection d’en-tête via la propriété `Priority`). Les deux copies versionnées sont alignées — `vendor/PHPMailer/phpmailer` et `vendor/PHPMailer/src` (chargée par `lib/core_bootstrap.php`) — et `vendor/composer` + `vendor/autoload.php` sont régénérés en `--no-dev`.
+### 🧪 Tests
+- Nouveaux : `ValidateStepGloballyTest`, `ValidateTokenRefusalOutboxTest`, `WorkflowNotificationRepositoryTest`, `WorkflowNotificationWorkerTest`, `MigrationV50WorkflowNotificationsTest`.
+- `ValidateControllerTest`, `AuditBugsTest`, `WorkflowAdvancerMailTransactionTest` : le lien et le refus sont désormais assertés dans l’outbox (`status = 'pending'`) et **aucun** `send()` synchrone n’est attendu.
+- `CronServiceTest` : les deux tests d’énumération attendent la 5ᵉ tâche lazy (`workflow_notifications`).
+- `MigrationV42V43Test`, `MigrationV46AlertNotifyWhoTest`, `MigrationV47OrdreAndRecipientsTest`, `MigrationV48FieldNameUniqueTest` : assertion sur `DBM_LATEST_SCHEMA_VERSION` au lieu du `48` codé en dur.
+
 ## [10.42.64] — 2026-11-30
 _Résumé : les cases à cocher sont représentées par des symboles lisibles dans la fiche de consultation._
 

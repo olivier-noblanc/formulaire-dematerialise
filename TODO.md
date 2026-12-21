@@ -1,5 +1,20 @@
 # TODO — CircuitDémat
 
+## ✅ v10.43.0 — validation globale d’étape + outbox des notifications (2026-12-21)
+| Tâche | Détail |
+|-------|--------|
+| ✅ Fait | `ValidationAction::ValiderEtape` (`valider_etape`) : bouton « Valider pour toute l’étape » dans `ValidateRenderer`, affiché seulement si l’étape déclare au moins deux destinataires ; `ValidateController::mapGlobalValidationStatus()` mappe chaque statut moteur vers un message utilisateur. |
+| ✅ Fait | `WorkflowEngine::validateStepGlobally()` → `TokenValidationHandler::validateStepGlobally()` : clôture de l’étape pour tous ses destinataires, sans collecte de champs validateur, avec garde « au moins deux destinataires effectifs » (`not_multi_recipient`). |
+| ✅ Fait | Migration **v49** `workflow_step_closures` (`UNIQUE(submission_id, step_id)`) : CAS durable, le perdant reçoit `conflict`. |
+| ✅ Fait | Migration **v50** `workflow_notifications` (outbox) : `idempotency_key` unique, `status`/`attempts` sous contrainte `CHECK`, `next_retry_at` ; `WorkflowAdvancer` n’émet plus de SMTP dans la transaction, `WorkflowNotificationWorker::run()` émet après commit. |
+| ✅ Fait | Cron lazy : 5ᵉ tâche `workflow_notifications` (60 s). |
+| ✅ Fait | `DBM_LATEST_SCHEMA_VERSION = 50` : `db_migrate()` et les tests de migration partagent la même constante. |
+| ✅ Fait | `PHPMailer` 7.1.1 → 7.5.0 (8 avis `composer audit`, dont l’injection d’en-tête via `Priority`) ; copies offline `vendor/PHPMailer/phpmailer` **et** `vendor/PHPMailer/src` alignées, autoload `--no-dev`. |
+| ✅ Fait | Registre DI : `WorkflowNotificationRepository` et `WorkflowNotificationWorker` dans `helpers.php` **et** `src/bootstrap.php`. |
+| ✅ Fait | Tests : `ValidateStepGloballyTest`, `ValidateTokenRefusalOutboxTest`, `WorkflowNotificationRepositoryTest`, `WorkflowNotificationWorkerTest`, `MigrationV50WorkflowNotificationsTest` ; `CronServiceTest` et les 4 tests de migration mis à jour (attentes obsolètes corrigées, pas contournées). |
+| Validation | CI « Gate qualité » **verte sur 17/17 jobs** au run `50829965566` (SHA `0cdcdf1`) : PHPUnit 1926 tests / 6704 assertions, PHPStan level 8 + tests/ + no-silent-catch + SQL placeholders, Rector, PHP CS Fixer, Deptrac, Copy/Paste Detector, Garde SQL, Vendor offline, Composer audit, E2E Firefox, Infection, Tests fonctionnels. Aucune suite lourde locale (ni PHPUnit, ni PHPStan, ni Rector, ni Infection). |
+| ⚠️ Constat hors périmètre | `vendor/PHPMailer/src` (chargée par `lib/core_bootstrap.php:175-177`) duplique `vendor/PHPMailer/phpmailer/src` : un upgrade doit toucher les deux copies, sinon la copie réellement exécutée en prod diverge de celle auditée par `composer audit`. Unifier le chemin de chargement reste à faire. |
+
 ## ✅ v10.42.64 — cases à cocher lisibles (2026-11-30)
 - Affichage des checkbox en coche verte / croix rouge dans la fiche de consultation.
 
@@ -36,8 +51,8 @@
 
 | Métrique | Valeur |
 |----------|--------|
-| Tests | **1801** (mesurés par la CI du run 45662731747, v10.42.49) |
-| Assertions | **5979** (CI run 45662731747, v10.42.49) |
+| Tests | **1926** (mesurés par la CI du run 50829965566, v10.43.0) |
+| Assertions | **6704** (CI run 50829965566, v10.43.0) |
 | `noUntypedArray` PHPStan | **0** ✅ (157 → 0 — Wave 2 shapes/aliases, v10.42.15) |
 | Coverage | **33.5%** (codecov.io) — cible 60% |
 | Infection MSI | **30%** min — cible 50% |
@@ -45,7 +60,7 @@
 | Style "" inline | **0** (zéro — cleanup complet 2026-08-01, 84 style="" migrés) |
 | Classes CSS sémantiques | **384** (style_utility.css — cleanup complet + progress-0 à 100) |
 | Enums métier | **12** (SubmissionStatus, FieldType, ValidationAction, FilledBy, FieldVisibility, AdminRequestStatus, UrgencyLevel, AssetType, ValidationResultStatus, SubmissionField, MailStatus, NotifyWho) |
-| Repositories | **10** |
+| Repositories | **11** |
 | Fichiers > 350 lignes | **0** (FormRenderer ✅ 460→344 — 8 templates extraits) |
 | CI | **GitHub Actions** (17 jobs bloquants + CSP Check) — CI + CSP Check + Dependabot |
 | Remote | **github.com/olivier-noblanc/formulaire-dematerialise** (**public**) |
