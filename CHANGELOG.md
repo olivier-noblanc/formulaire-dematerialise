@@ -1,5 +1,19 @@
 # Changelog — CircuitDémat
 
+## [10.44.2] — 2026-12-21
+_Résumé : un échec de migration devient exploitable — cause classifiée, identifiant de corrélation, action corrective, sans secret ni chemin absolu dans le journal._
+
+### 🔧 Refactor / Diagnostics
+- **Journal technique structuré** (`classes/migrations/migration_diagnostics.php`, aucune écriture) : chaque échec de migration produit **une** ligne `[DBMIG]` JSON (migration, fonction, fichier, ligne, étape logique, table, version courante/cible/enregistrée, `SQLSTATE`, driver code, classe et message de l'exception d'origine, `previous`, trace complète, `correlation_id`). Une même exception ne produit qu'une ligne, même si elle traverse `_dbm_apply_required()` puis `db_migrate()` ; un run abandonné ajoute une ligne de synthèse `migration_run_aborted` (cause classifiée, version de schéma réellement atteinte) — une seule par run.
+- **Cause classifiée + action corrective** : `migration_rejouee_version_deja_enregistree`, `version_deja_enregistree_concurrence`, `insertion_doublee_version_absente`, `contrainte_unicite_autre_table`, `verrou_concurrent`, `echec_sql`, `migration_incomplete` — chacune accompagnée de la requête de vérification ou de l'action à mener.
+- **Confidentialité** : `Bearer`/`token`/`password`/`secret` masqués, chemins absolus remplacés par `<chemin-masque>`, chemins de trace réduits au relatif projet, base identifiée par son seul nom de fichier.
+- **Types préservés** : `_dbm_apply_required()` journalise puis **relance l'exception d'origine** (`PDOException`/`RuntimeException` attendus par les appelants) ; seule la migration qui n'atteint pas sa cible — où aucune SQL n'est en cause — lève `MigrationDiagnosticException` (même famille `RuntimeException`, message enrichi conservant le préfixe `Migration vN did not reach version N` et portant l'exception d'origine en `previous`).
+- **`db_migrate()`** ouvre un `correlation_id` par exécution et journalise tout échec non déjà traité, baseline comprise.
+
+### 🧪 Tests
+- `MigrationDiagnosticsTest` : classification des sept causes (rejeu, concurrence, unicité hors `schema_version`, verrou, échec SQL, cause forcée), corrélation stable/régénérée, non-divulgation (secret, chemin absolu, une seule ligne), rapport idempotent par exception, exception enrichie (origine conservée, cause, versions, action), non ré-emballage.
+- `DatabaseMigrationsOrchestrationTest` : message enrichi (préfixe conservé + corrélation + action corrective + `previous`).
+
 ## [10.44.1] — 2026-12-21
 _Résumé : correctif de production — `UNIQUE constraint failed: schema_version.version` à l'ouverture de la base quand plusieurs requêtes migrent en parallèle._
 

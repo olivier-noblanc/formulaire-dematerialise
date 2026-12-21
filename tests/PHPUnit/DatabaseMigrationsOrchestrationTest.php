@@ -33,7 +33,14 @@ final class DatabaseMigrationsOrchestrationTest extends TestCase
             _dbm_apply_required($pdo, 35, static fn(PDO $connection, int $version): int => $version, 36);
             self::fail('A migration that does not reach its target must fail closed.');
         } catch (\RuntimeException $exception) {
-            self::assertSame('Migration v36 did not reach version 36', $exception->getMessage());
+            // Message enrichi : le texte d'origine reste présent (préfixe) et le
+            // diagnostic ajoute cause classifiée, corrélation et action corrective.
+            self::assertStringContainsString('Migration v36 did not reach version 36', $exception->getMessage());
+            self::assertStringContainsString('Corrélation: mig-', $exception->getMessage());
+            self::assertStringContainsString('Action corrective:', $exception->getMessage());
+            self::assertInstanceOf(\MigrationDiagnosticException::class, $exception);
+            self::assertInstanceOf(\RuntimeException::class, $exception->getPrevious());
+            self::assertSame('migration_incomplete', $exception->cause);
         }
 
     }
