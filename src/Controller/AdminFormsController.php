@@ -92,7 +92,7 @@ final class AdminFormsController extends BaseController
         // destinataire d'étape) : les compteurs transitent par l'URL pour
         // survivre au redirect (PRG) et sont affichés comme message de succès.
         if ($successMsg === '') {
-            $successMsg = self::recipientSyncNotice();
+            $successMsg = $this->recipientSyncNotice();
         }
 
         $formRepo = App::getInstance()->get(\App\Repository\FormRepository::class);
@@ -142,15 +142,15 @@ final class AdminFormsController extends BaseController
      * cours. Les compteurs viennent de la query string (redirect PRG) et sont
      * validés comme entiers avant affichage — aucun texte libre n'est repris.
      */
-    private static function recipientSyncNotice(): string
+    private function recipientSyncNotice(): string
     {
-        $created = self::queryInt('sync_created');
+        $created = $this->queryInt('sync_created');
         if ($created !== null) {
-            $skipped = self::queryInt('sync_skipped') ?? 0;
+            $skipped = $this->queryInt('sync_skipped') ?? 0;
             return 'Destinataire ajouté. Demandes en cours : ' . $created . ' lien(s) créé(s), '
                 . $skipped . ' ignorée(s) (déjà en attente, déjà validée, condition fausse, étape non atteinte ou adresse dynamique non résolue).';
         }
-        $invalidated = self::queryInt('sync_invalidated');
+        $invalidated = $this->queryInt('sync_invalidated');
         if ($invalidated !== null) {
             if ((string) ($_GET['sync_dynamic'] ?? '') === '1') {
                 return 'Destinataire retiré. Destinataire dynamique : les jetons en attente n\'ont pas pu être invalidés automatiquement (adresse résolue demande par demande) — vérifiez les liens déjà envoyés.';
@@ -161,7 +161,7 @@ final class AdminFormsController extends BaseController
     }
 
     /** Entier de query string, ou null si absent/invalide. */
-    private static function queryInt(string $key): ?int
+    private function queryInt(string $key): ?int
     {
         $raw = $_GET[$key] ?? '';
         if (!is_string($raw)) {

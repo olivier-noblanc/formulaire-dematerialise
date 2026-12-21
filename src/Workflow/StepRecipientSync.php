@@ -161,7 +161,7 @@ final readonly class StepRecipientSync
     {
         $expireDays = (int) $this->settingsService->get('token_expire_days', '30');
         // Contrat stocké en UTC (comme WorkflowAdvancer) : indépendant du fuseau IIS.
-        return (new \DateTimeImmutable('now', new \DateTimeZone('UTC')))
+        return new \DateTimeImmutable('now', new \DateTimeZone('UTC'))
             ->modify("+{$expireDays} days")
             ->format('Y-m-d H:i:s');
     }

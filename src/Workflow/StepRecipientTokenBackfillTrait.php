@@ -38,7 +38,7 @@ trait StepRecipientTokenBackfillTrait
             return ['created' => 0, 'skipped' => 0];
         }
 
-        $groups = $this->groupsByOrder($step['form_id']);
+        $steps = $this->orderedSteps($step['form_id']);
         $now = gmdate('Y-m-d H:i:s');
         $expiresAt = $this->expiresAt();
         $created = 0;
@@ -70,7 +70,7 @@ trait StepRecipientTokenBackfillTrait
                 $skipped++;
                 continue;
             }
-            if (!$this->stepAcceptsNewToken($submissionId, $step, $groups)) {
+            if (!$this->stepAcceptsNewToken($submissionId, $step, $steps)) {
                 $skipped++;
                 continue;
             }
@@ -128,9 +128,9 @@ trait StepRecipientTokenBackfillTrait
      *    avant l'heure, ou un lien pour une étape qui ne s'exécutera pas.
      *
      * @param array{id: string, form_id: string, label: string, ordre: int, actif: int, condition: string} $step
-     * @param array<int, list<array{step_id: string, step_label: string, ordre: int, actif: int, condition: string, recipient_emails: string}>> $groups
+     * @param list<array{step_id: string, step_label: string, ordre: int, actif: int, condition: string, recipient_emails: string}> $steps
      */
-    private function stepAcceptsNewToken(string $submissionId, array $step, array $groups): bool
+    private function stepAcceptsNewToken(string $submissionId, array $step, array $steps): bool
     {
         $closedStepIds = [];
         foreach ($this->tokenRepository->findGloballyClosedSteps($submissionId) as $closure) {
@@ -139,14 +139,14 @@ trait StepRecipientTokenBackfillTrait
         if (in_array($step['id'], $closedStepIds, true)) {
             return false;
         }
-        $tokensByStep = [];
+        $tokens = [];
         foreach ($this->tokenRepository->findStepIdsAndDonesBySubmission($submissionId) as $token) {
-            $tokensByStep[$token['step_id']][] = $token['done_at'];
+            $tokens[] = ['step_id' => $token['step_id'], 'done_at' => $token['done_at']];
         }
-        if (isset($tokensByStep[$step['id']])) {
+        if (in_array($step['id'], array_column($tokens, 'step_id'), true)) {
             return true;
         }
-        $currentOrder = $this->currentGroupOrder($groups, $tokensByStep, $closedStepIds);
+        $currentOrder = $this->currentGroupOrder($steps, $tokens, $closedStepIds);
         if ($currentOrder === null || $currentOrder !== (int) $step['ordre']) {
             return false;
         }
@@ -158,14 +158,21 @@ trait StepRecipientTokenBackfillTrait
      * si toutes les étapes sont démarrées et validées (même règle que la boucle
      * d'avancement du moteur).
      *
-     * @param array<int, list<array{step_id: string, step_label: string, ordre: int, actif: int, condition: string, recipient_emails: string}>> $groups
-     * @param array<string, list<string|null>> $tokensByStep
+     * @param list<array{step_id: string, step_label: string, ordre: int, actif: int, condition: string, recipient_emails: string}> $steps
+     * @param list<array{step_id: string, done_at: string|null}> $tokens
      * @param list<string> $closedStepIds
      */
-    private function currentGroupOrder(array $groups, array $tokensByStep, array $closedStepIds): ?int
+    private function currentGroupOrder(array $steps, array $tokens, array $closedStepIds): ?int
     {
-        foreach ($groups as $ordre => $groupe) {
-            $stepIds = array_column($groupe, 'step_id');
+        $stepIdsByOrder = [];
+        foreach ($steps as $step) {
+            $stepIdsByOrder[(int) $step['ordre']][] = $step['step_id'];
+        }
+        $tokensByStep = [];
+        foreach ($tokens as $token) {
+            $tokensByStep[$token['step_id']][] = $token['done_at'];
+        }
+        foreach ($stepIdsByOrder as $ordre => $stepIds) {
             $started = 0;
             foreach ($stepIds as $stepId) {
                 if (isset($tokensByStep[$stepId]) || in_array($stepId, $closedStepIds, true)) {
@@ -189,16 +196,15 @@ trait StepRecipientTokenBackfillTrait
     }
 
     /**
-     * @return array<int, list<array{step_id: string, step_label: string, ordre: int, actif: int, condition: string, recipient_emails: string}>>
+     * Étapes actives du formulaire, triées par ordre d'exécution (même source
+     * que le moteur : `findWorkflowStepsForEngine`).
+     *
+     * @return list<array{step_id: string, step_label: string, ordre: int, actif: int, condition: string, recipient_emails: string}>
      */
-    private function groupsByOrder(string $formId): array
+    private function orderedSteps(string $formId): array
     {
-        $byOrder = [];
-        foreach ($this->formRepository->findWorkflowStepsForEngine($formId) as $step) {
-            $byOrder[(int) $step['ordre']][] = $step;
-        }
-        ksort($byOrder);
-        return $byOrder;
+        // `findWorkflowStepsForEngine` trie déjà par `ordre` puis `id`.
+        return $this->formRepository->findWorkflowStepsForEngine($formId);
     }
 
     /** @return array<string, string> */
