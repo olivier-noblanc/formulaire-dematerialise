@@ -17,19 +17,19 @@ use App\Workflow\RecipientResolver;
 use App\Workflow\WorkflowAdvancer;
 
 /**
- * Double de test : enregistre si une transaction était active au moment du send().
+ * Double de test : enregistre si un envoi SMTP a été tenté.
+ *
+ * B3 : advance() ne doit plus émettre d'email de façon synchrone (la
+ * notification est persistée dans l'outbox), donc seul l'appel à send()
+ * est observable — aucune notion de transaction au moment du send.
  */
 final class MailTransactionProbe implements MailInterface
 {
     public bool $sendCalled = false;
-    public ?bool $inTransactionAtSend = null;
-
-    public function __construct(private readonly \PDO $pdo) {}
 
     public function send(string $to, string $subject, string $body): bool
     {
         $this->sendCalled = true;
-        $this->inTransactionAtSend = $this->pdo->inTransaction();
         return true;
     }
 
@@ -91,18 +91,16 @@ final class WorkflowAdvancerMailTransactionTest extends TestCase
         $pdo->prepare("DELETE FROM forms WHERE id = ?")->execute([$this->formId]);
     }
 
-    /**
-     * Double de test : enregistre si une transaction était active au moment du send().
-     */
-    private function makeProbe(\PDO $pdo): MailTransactionProbe
+    /** Double de test : enregistre si un envoi SMTP a été tenté. */
+    private function makeProbe(): MailTransactionProbe
     {
-        return new MailTransactionProbe($pdo);
+        return new MailTransactionProbe();
     }
 
     public function testTokenNotificationIsPersistedInOutboxInsteadOfSentInline(): void
     {
         $settings = new SettingsService(new SettingsRepository($this->db));
-        $probe = $this->makeProbe($this->db->getPdo());
+        $probe = $this->makeProbe();
 
         $advancer = new WorkflowAdvancer(
             $settings,
