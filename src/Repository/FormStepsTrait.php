@@ -232,9 +232,35 @@ trait FormStepsTrait
         return $this->execute('DELETE FROM step_recipients WHERE id = ?', [$recipientId]);
     }
 
-    public function findRecipientStepId(string $recipientId): ?string
+    /**
+     * Étape (contexte d'exécution) nécessaire pour rejouer un destinataire sur
+     * les demandes en cours : form_id, ordre, condition et état actif.
+     *
+     * @return array{id: string, form_id: string, label: string, ordre: int, actif: int, condition: string}|null
+     */
+    public function findStepContext(string $stepId): ?array
     {
-        $result = $this->fetchOne('SELECT step_id FROM step_recipients WHERE id = ?', [$recipientId]);
-        return $result !== null ? (string) $result['step_id'] : null;
+        /** @var array{id: string, form_id: string, label: string, ordre: int, actif: int, condition: string}|null $result */
+        $result = $this->fetchOne(
+            'SELECT id, form_id, label, ordre, actif, `condition` FROM steps WHERE id = ?',
+            [$stepId]
+        );
+        return $result;
+    }
+
+    /**
+     * Destinataire (et son étape) — lu AVANT suppression pour pouvoir propager
+     * le retrait aux jetons déjà émis.
+     *
+     * @return array{id: string, step_id: string, email: string}|null
+     */
+    public function findRecipientById(string $recipientId): ?array
+    {
+        /** @var array{id: string, step_id: string, email: string}|null $result */
+        $result = $this->fetchOne(
+            'SELECT id, step_id, email FROM step_recipients WHERE id = ?',
+            [$recipientId]
+        );
+        return $result;
     }
 }

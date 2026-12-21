@@ -1,5 +1,27 @@
 # Changelog — CircuitDémat
 
+## [10.44.0] — 2026-12-21
+_Résumé : l’ajout ou le retrait d’un destinataire d’étape peut être propagé aux demandes déjà en cours, sur choix explicite de l’admin, sans doublon de jeton et sans envoi SMTP direct._
+
+### ✨ Améliorations
+- **Propagation explicite aux demandes en cours** : nouveau collaborateur `App\Workflow\StepRecipientSync` (exposé par `WorkflowEngine::addStepRecipient()` / `removeStepRecipient()`, mécanique d’émission dans `StepRecipientTokenBackfillTrait`), exécuté en **une transaction** : ajout du destinataire + jetons manquants + notifications en outbox ; ou suppression du destinataire + invalidation de ses jetons encore en attente + annulation de leurs notifications en file.
+- **Deux choix explicites dans l’UI admin** (`adminForms_workflowDiagramSection.php`) : case « Créer le lien sur les demandes en cours à cette étape » dans le mini-formulaire « ＋ Destinataire » ; case « invalider les liens » devant le `×` de chaque destinataire. Case décochée = comportement précédent, seul le circuit des demandes futures change.
+- **Comptes rendus chiffrés** : `AdminFormsController::recipientSyncNotice()` affiche le nombre de liens créés / ignorés / invalidés (paramètres `sync_created`, `sync_skipped`, `sync_invalidated`, `sync_dynamic` validés comme entiers après le redirect PRG).
+- **Audit avec impact** : `recipient_add` et `recipient_remove` journalisent le nombre de jetons créés/invalidés, et signalent le cas d’un destinataire dynamique `{{champ}}` non invalidable automatiquement.
+- **Déterminisme** : destinataire dynamique résolu demande par demande par `RecipientResolver` ; pour une étape non démarrée, sa `ConditionEvaluator` doit être vraie et l’étape doit appartenir au groupe d’ordre courant (même règle que `WorkflowAdvancer`) ; une étape clôturée globalement (v49) n’accepte jamais de nouveau jeton ; une étape inactive non plus.
+- **Idempotence** : aucun jeton n’est créé si un jeton actif ou déjà validé existe pour le triplet (demande, étape, destinataire) ; l’index unique partiel `idx_tokens_active_per_step_email` reste le dernier rempart, et la clé d’idempotence outbox est dérivée du jeton (`workflow-step-sync:<id>`), donc jamais de doublon de notification.
+- **Historique préservé** : les jetons déjà validés (`done_at`) et les demandes clôturées ne sont jamais modifiés par un retrait.
+
+### 🐛 Correctifs
+- `AdminRecipientHandler::handleDeleteRecipient()` **journalise enfin l’action** : `recipient_remove` n’était jamais écrit dans `audit_log`.
+- `FormStepsTrait::findRecipientStepId()` supprimée (plus aucun appelant) au profit de `findRecipientById()`, qui porte aussi l’`email` nécessaire à l’invalidation.
+
+### 🧪 Tests à couvrir (owner de validation / CI)
+- Ajout avec propagation : jeton + notification `pending` créés pour une demande `en_cours` dont l’étape est démarrée ; aucun jeton pour une étape non atteinte, une condition fausse, un destinataire dynamique non résolu, ou une demande clôturée.
+- Ajout sans propagation : aucun jeton créé (comportement antérieur).
+- Retrait avec invalidation : `invalidated_at` posé sur les jetons en attente, notification `pending` passée en `failed` ; jetons `done_at` et demandes clôturées intacts ; `invalidated_at` non posé sans la case.
+- Double exécution du même ajout : un seul jeton, une seule notification.
+
 ## [10.43.0] — 2026-12-21
 _Résumé : une étape de validation peut être clôturée pour tous ses destinataires d’un seul geste, et les emails du workflow passent par une outbox transactionnelle au lieu d’être émis pendant la transaction._
 ### ✨ Améliorations

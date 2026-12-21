@@ -88,6 +88,13 @@ final class AdminFormsController extends BaseController
             }
         }
 
+        // Retour de la propagation « demandes en cours » (ajout/retrait d'un
+        // destinataire d'étape) : les compteurs transitent par l'URL pour
+        // survivre au redirect (PRG) et sont affichés comme message de succès.
+        if ($successMsg === '') {
+            $successMsg = self::recipientSyncNotice();
+        }
+
         $formRepo = App::getInstance()->get(\App\Repository\FormRepository::class);
         $selectedForm = null;
         $allForms = $formRepo->findAll();
@@ -128,5 +135,39 @@ final class AdminFormsController extends BaseController
             'error_msg'      => $errorMsg,
             'success_msg'    => $successMsg,
         ]);
+    }
+
+    /**
+     * Message de retour de la propagation d'un destinataire aux demandes en
+     * cours. Les compteurs viennent de la query string (redirect PRG) et sont
+     * validés comme entiers avant affichage — aucun texte libre n'est repris.
+     */
+    private static function recipientSyncNotice(): string
+    {
+        $created = self::queryInt('sync_created');
+        if ($created !== null) {
+            $skipped = self::queryInt('sync_skipped') ?? 0;
+            return 'Destinataire ajouté. Demandes en cours : ' . $created . ' lien(s) créé(s), '
+                . $skipped . ' ignorée(s) (déjà en attente, déjà validée, condition fausse, étape non atteinte ou adresse dynamique non résolue).';
+        }
+        $invalidated = self::queryInt('sync_invalidated');
+        if ($invalidated !== null) {
+            if ((string) ($_GET['sync_dynamic'] ?? '') === '1') {
+                return 'Destinataire retiré. Destinataire dynamique : les jetons en attente n\'ont pas pu être invalidés automatiquement (adresse résolue demande par demande) — vérifiez les liens déjà envoyés.';
+            }
+            return 'Destinataire retiré. ' . $invalidated . ' jeton(s) en attente invalidé(s) sur les demandes en cours ; validations déjà effectuées et demandes clôturées inchangées.';
+        }
+        return '';
+    }
+
+    /** Entier de query string, ou null si absent/invalide. */
+    private static function queryInt(string $key): ?int
+    {
+        $raw = $_GET[$key] ?? '';
+        if (!is_string($raw)) {
+            return null;
+        }
+        $value = filter_var($raw, FILTER_VALIDATE_INT);
+        return $value === false ? null : (int) $value;
     }
 }

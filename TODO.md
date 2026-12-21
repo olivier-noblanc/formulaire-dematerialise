@@ -1,4 +1,17 @@
 # TODO — CircuitDémat
+## 🚧 v10.44.0 — propagation des destinataires d’étape aux demandes en cours (2026-12-21)
+| Tâche | Détail |
+|-------|--------|
+| ✅ Fait | `App\Workflow\StepRecipientSync` (+ `StepRecipientTokenBackfillTrait`, limite 350 lignes) : `addRecipient()` (destinataire + jetons manquants + outbox) et `removeRecipient()` (destinataire + invalidation des jetons en attente + annulation des notifications en file), chacun en **une transaction** (`beginImmediateTransaction`), avec rollback et relance en cas d’échec. |
+| ✅ Fait | `WorkflowEngine::addStepRecipient()` / `removeStepRecipient()` : délégation mince (collaborateur construit à la demande, aucun enregistrement DI supplémentaire dans `src/bootstrap.php` / `helpers.php`). |
+| ✅ Fait | UI `adminForms_workflowDiagramSection.php` : case `apply_active` (ajout) et case `invalidate_active` (retrait chip) — choix explicite, décoché = comportement antérieur ; libellés/hints et styles `lib/admin_forms_page.css`. |
+| ✅ Fait | Retour chiffré après redirect PRG : `AdminFormsController::recipientSyncNotice()` (`sync_created`, `sync_skipped`, `sync_invalidated`, `sync_dynamic` validés en entiers). |
+| ✅ Fait | Audit : `recipient_add` / `recipient_remove` avec nombre de jetons impactés ; `recipient_remove` était totalement absent de `audit_log` avant cette version. |
+| ✅ Fait | Idempotence : garde `findStepEmailTokenState()` (actif ou validé) + `idx_tokens_active_per_step_email` + clé d’idempotence outbox dérivée du jeton ; aucun SMTP direct (`enqueueWorkflowNotification` uniquement). |
+| ✅ Fait | Déterminisme : résolution `RecipientResolver` par demande ; condition et groupe d’ordre courant pour une étape non démarrée ; étape inactive ou clôturée globalement exclue ; jetons `done_at` et demandes clôturées jamais touchés. |
+| ✅ Fait | Nettoyage : `FormStepsTrait::findRecipientStepId()` supprimée (sans appelant), remplacée par `findRecipientById()`. |
+| ⏳ À valider | CI « Gate qualité » sur la PR (PHPUnit + PHPStan level 8 + Rector + CS Fixer + Deptrac + CPD + Garde SQL + audit Composer). Aucun test local lancé (consigne CI-only). |
+| ⏳ À écrire (owner) | Tests ciblés : propagation ajout/retrait, absence de propagation sans case, non-duplication sur double exécution, préservation des validations effectuées et demandes clôturées, destinataire dynamique non résolu, étape non atteinte / condition fausse. |
 
 ## ✅ v10.43.0 — validation globale d’étape + outbox des notifications (2026-12-21)
 | Tâche | Détail |

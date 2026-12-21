@@ -37,6 +37,26 @@ trait TokenReadCheckTrait
     }
 
     /**
+     * État des jetons d'un destinataire pour une étape d'une demande :
+     * `active` = en attente (ni traité, ni invalidé), `done` = validation déjà
+     * effectuée. Sert à ne jamais créer un second jeton pour un destinataire
+     * déjà sollicité ou déjà validé (idempotence du backfill).
+     *
+     * @return array{active: int, done: int}
+     */
+    public function findStepEmailTokenState(string $submissionId, string $stepId, string $email): array
+    {
+        /** @var array{active: int|string|null, done: int|string|null}|null $row */
+        $row = $this->fetchOne(
+            'SELECT SUM(CASE WHEN done_at IS NULL AND invalidated_at IS NULL THEN 1 ELSE 0 END) AS active,
+                    SUM(CASE WHEN done_at IS NOT NULL THEN 1 ELSE 0 END) AS done
+             FROM tokens WHERE submission_id = ? AND step_id = ? AND lower(email) = ?',
+            [$submissionId, $stepId, strtolower($email)]
+        );
+        return ['active' => (int) ($row['active'] ?? 0), 'done' => (int) ($row['done'] ?? 0)];
+    }
+
+    /**
      * Compte les tokens invalidés d'une soumission pour une étape donnée.
      *
      * Utilisé par WorkflowAdvancer pour distinguer une création initiale d'une
