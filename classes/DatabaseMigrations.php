@@ -14,11 +14,21 @@ declare(strict_types=1);
  *   - v46.php               : contrainte CHECK sur alert_rules.notify_who
  *   - v47.php               : ordres entiers >= 0 et destinataires durcis
  *   - v48.php               : unicité de form_fields.field_name par formulaire
+ *   - v49_global_step_closure.php      : verrou d'étape (validation globale)
+ *   - v50_workflow_notifications.php   : outbox transactionnelle des envois
  *
  * Les versions v1 à v41 sont squashées dans la baseline 42.
  *
  * @package Migrations
  */
+
+/**
+ * Dernière version de schéma produite par db_migrate().
+ *
+ * Source unique de vérité : une nouvelle migration incrémente cette constante.
+ * Les tests assertent cette constante au lieu de recopier un numéro en dur.
+ */
+const DBM_LATEST_SCHEMA_VERSION = 50;
 
 // ── Chargement des modules de migration ──
 require_once __DIR__ . '/migrations/schema_initial.php';
@@ -28,6 +38,8 @@ require_once __DIR__ . '/migrations/v45.php';
 require_once __DIR__ . '/migrations/v46.php';
 require_once __DIR__ . '/migrations/v47.php';
 require_once __DIR__ . '/migrations/v48.php';
+require_once __DIR__ . '/migrations/v49_global_step_closure.php';
+require_once __DIR__ . '/migrations/v50_workflow_notifications.php';
 
 // ── Helper query (utilisé par toutes les migrations) ──
 
@@ -82,4 +94,6 @@ function db_migrate(PDO $pdo): void {
     $current_version = _dbm_apply_required($pdo, $current_version, 'apply_migration_v46', 46);
     _dbm_apply_required($pdo, $current_version, 'apply_migration_v47', 47);
     _dbm_apply_required($pdo, $current_version, 'apply_migration_v48', 48);
+    $current_version = _dbm_apply_required($pdo, $current_version, 'apply_migration_v49_global_step_closure', 49);
+    _dbm_apply_required($pdo, $current_version, 'apply_migration_v50_workflow_notifications', DBM_LATEST_SCHEMA_VERSION);
 }

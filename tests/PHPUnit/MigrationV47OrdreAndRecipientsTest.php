@@ -144,7 +144,7 @@ final class MigrationV47OrdreAndRecipientsTest extends TestCase
     {
         $pdo = $this->migratedPdo($this->newDbPath());
 
-        self::assertSame(48, (int) $pdo->query('SELECT MAX(version) FROM schema_version')->fetchColumn());
+        self::assertSame(\DBM_LATEST_SCHEMA_VERSION, (int) $pdo->query('SELECT MAX(version) FROM schema_version')->fetchColumn());
         self::assertStringContainsString("typeof(ordre) = 'integer'", $this->tableSql($pdo, 'form_fields'));
         self::assertStringContainsString("typeof(required) = 'integer'", $this->tableSql($pdo, 'form_fields'));
         self::assertStringContainsString("typeof(ordre) = 'integer'", $this->tableSql($pdo, 'steps'));
@@ -1014,7 +1014,7 @@ final class MigrationV47OrdreAndRecipientsTest extends TestCase
         db_migrate($pdo);
 
         self::assertSame(1, (int) $pdo->query('SELECT COUNT(*) FROM schema_version WHERE version = 47')->fetchColumn());
-        self::assertSame(48, (int) $pdo->query('SELECT MAX(version) FROM schema_version')->fetchColumn());
+        self::assertSame(\DBM_LATEST_SCHEMA_VERSION, (int) $pdo->query('SELECT MAX(version) FROM schema_version')->fetchColumn());
     }
 
     public function testRecipientAddressContract(): void

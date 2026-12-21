@@ -59,7 +59,7 @@ final class ValidateController extends BaseController
             if (!isset($error)) {
                 if ($action === ValidationAction::Refuser->value && in_array(trim($comment), ['', '0'], true)) {
                     // Ne pas traiter — on affiche la page avec un message d'erreur
-                } elseif ($token !== '' && in_array($action, [ValidationAction::Valider->value, ValidationAction::Refuser->value], true)) {
+                } elseif ($token !== '' && in_array($action, [ValidationAction::Valider->value, ValidationAction::Refuser->value, ValidationAction::ValiderEtape->value], true)) {
                     $pre_ctx = App::workflow()->getTokenWithContext((string) $token);
                     $pre_validator_fields = [];
                     if ($pre_ctx !== null && (bool)($pre_ctx['form_id'])) {
@@ -99,56 +99,80 @@ final class ValidateController extends BaseController
 
                     if (!isset($error)) {
                         $done_by = $this->auth->getUser();
-                        $result = App::workflow()->validateToken((string) $token, $action, $comment, $done_by);
+                        if ($action === ValidationAction::ValiderEtape->value) {
+                            // Validation globale : clôt l'étape pour TOUS ses destinataires
+                            // via le verrou durable (workflow_step_closures), sans collecte
+                            // de champs validateur.
+                            $globalResult = App::workflow()->validateStepGlobally((string) $token, $done_by);
+                            [$globalStatus, $globalError] = $this->mapGlobalValidationStatus((string) ($globalResult['status'] ?? 'invalid'));
+                            $result = ['status' => $globalStatus, 'data' => null];
+                            if ($globalStatus === ValidationResultStatus::OK->value) {
+                                $success = true;
+                            }
+                            if ($globalError !== null) {
+                                $error = $globalError;
+                            }
 
-                        /** @phpstan-ignore-next-line if.alwaysTrue */
-                        if (TEST_MODE) {
-                            test_json_response([
-                                'action'  => $action,
-                                'result'  => $result,
-                                'token'   => substr((string) $token, 0, 8) . '...',
-                                'comment' => $comment,
-                            ]);
-                        }
+                            /** @phpstan-ignore-next-line if.alwaysTrue */
+                            if (TEST_MODE) {
+                                test_json_response([
+                                    'action' => $action,
+                                    'result' => $globalResult,
+                                    'token'  => substr((string) $token, 0, 8) . '...',
+                                ]);
+                            }
+                        } else {
+                            $result = App::workflow()->validateToken((string) $token, $action, $comment, $done_by);
 
-                        if ($result['status'] === ValidationResultStatus::OK->value) {
-                            $success = true;
+                            /** @phpstan-ignore-next-line if.alwaysTrue */
+                            if (TEST_MODE) {
+                                test_json_response([
+                                    'action'  => $action,
+                                    'result'  => $result,
+                                    'token'   => substr((string) $token, 0, 8) . '...',
+                                    'comment' => $comment,
+                                ]);
+                            }
 
-                            $token_ctx = $result['data'] ?? [];
-                            if ((bool)($token_ctx['form_id'] ?? false)) {
-                                $form_id = (string) $token_ctx['form_id'];
-                                $step_id = $token_ctx['step_id'] ?? null;
-                                $subm_id = $token_ctx['submission_id'] ?? '';
-                                $validator_fields = App::validatorData()->getFormValidatorFields($form_id, $step_id);
-                                if ($validator_fields !== [] && $subm_id !== '') {
-                                    foreach ($validator_fields as $validator_field) {
-                                        $fname = (string) ($validator_field['field_name'] ?? '');
-                                        if ($fname === '') {
-                                            continue;
-                                        }
-                                        $val = trim((string) ($_POST[$fname] ?? ''));
-                                        if ($val !== '') {
-                                            App::validatorData()->saveValidatorData(
-                                                $subm_id,
-                                                $fname,
-                                                $val,
-                                                FilledBy::Validator->value,
-                                                $step_id,
-                                                null,
-                                                $token_ctx['email'] ?? null,
-                                                $token_ctx['id'] ?? null
-                                            );
-                                        } else {
-                                            App::validatorData()->deleteValidatorData($subm_id, $fname);
+                            if ($result['status'] === ValidationResultStatus::OK->value) {
+                                $success = true;
+
+                                $token_ctx = $result['data'] ?? [];
+                                if ((bool)($token_ctx['form_id'] ?? false)) {
+                                    $form_id = (string) $token_ctx['form_id'];
+                                    $step_id = $token_ctx['step_id'] ?? null;
+                                    $subm_id = $token_ctx['submission_id'] ?? '';
+                                    $validator_fields = App::validatorData()->getFormValidatorFields($form_id, $step_id);
+                                    if ($validator_fields !== [] && $subm_id !== '') {
+                                        foreach ($validator_fields as $validator_field) {
+                                            $fname = (string) ($validator_field['field_name'] ?? '');
+                                            if ($fname === '') {
+                                                continue;
+                                            }
+                                            $val = trim((string) ($_POST[$fname] ?? ''));
+                                            if ($val !== '') {
+                                                App::validatorData()->saveValidatorData(
+                                                    $subm_id,
+                                                    $fname,
+                                                    $val,
+                                                    FilledBy::Validator->value,
+                                                    $step_id,
+                                                    null,
+                                                    $token_ctx['email'] ?? null,
+                                                    $token_ctx['id'] ?? null
+                                                );
+                                            } else {
+                                                App::validatorData()->deleteValidatorData($subm_id, $fname);
+                                            }
                                         }
                                     }
                                 }
+                            } else {
+                                $error = $result['status'] === ValidationResultStatus::INVALID->value ? 'Lien invalide ou expiré.'
+                                         : ($result['status'] === ValidationResultStatus::ALREADY_DONE->value ? 'Cette tâche a déjà été traitée.'
+                                         : ($result['status'] === ValidationResultStatus::CLOSED->value ? 'Le workflow est déjà terminé.'
+                                         : ($result['status'] === ValidationResultStatus::EXPIRED->value ? 'Ce lien a expiré.' : 'Erreur inconnue.')));
                             }
-                        } else {
-                            $error = $result['status'] === ValidationResultStatus::INVALID->value ? 'Lien invalide ou expiré.'
-                                     : ($result['status'] === ValidationResultStatus::ALREADY_DONE->value ? 'Cette tâche a déjà été traitée.'
-                                     : ($result['status'] === ValidationResultStatus::CLOSED->value ? 'Le workflow est déjà terminé.'
-                                     : ($result['status'] === ValidationResultStatus::EXPIRED->value ? 'Ce lien a expiré.' : 'Erreur inconnue.')));
                         }
                     }
                 } else {
@@ -306,5 +330,34 @@ final class ValidateController extends BaseController
             $existing_motif,
         );
         echo $this->renderPage('Validation', 'mes_validations', $pageCss, $content);
+    }
+
+    /**
+     * Traduit le statut renvoyé par WorkflowEngine::validateStepGlobally().
+     *
+     * Les statuts de la validation globale ('not_multi_recipient', 'conflict')
+     * n'existent pas dans ValidationResultStatus (qui décrit l'affichage) : ils
+     * sont ramenés sur le statut de rendu le plus proche, avec un message dédié
+     * pour ne pas afficher « Erreur inconnue » à l'utilisateur.
+     *
+     * @return array{0: string, 1: string|null} [statut de rendu, message d'erreur éventuel]
+     */
+    private function mapGlobalValidationStatus(string $status): array
+    {
+        return match ($status) {
+            'ok' => [ValidationResultStatus::OK->value, null],
+            'not_multi_recipient' => [
+                ValidationResultStatus::INVALID->value,
+                'Cette étape ne comporte qu\'un seul destinataire : la validation globale ne s\'applique pas.',
+            ],
+            'conflict' => [
+                ValidationResultStatus::CLOSED->value,
+                'Cette étape a été clôturée par un autre validateur entre-temps : rien n\'a été enregistré.',
+            ],
+            'already_done', 'invalidated' => [ValidationResultStatus::ALREADY_DONE->value, 'Cette tâche a déjà été traitée.'],
+            'expired' => [ValidationResultStatus::EXPIRED->value, 'Ce lien a expiré.'],
+            'closed' => [ValidationResultStatus::CLOSED->value, 'Le workflow est déjà terminé.'],
+            default => [ValidationResultStatus::INVALID->value, 'Lien invalide ou expiré.'],
+        };
     }
 }

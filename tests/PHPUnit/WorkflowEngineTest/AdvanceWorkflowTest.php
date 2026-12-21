@@ -147,10 +147,28 @@ final class AdvanceWorkflowTest extends Base
         self::assertNotEmpty($row['closed_at'], 'La soumission doit être clôturée');
         self::assertSame('valide', $row['status']);
 
-        $mails = $GLOBALS['_test_mails'];
-        self::assertCount(1, $mails, 'L\'agent doit être notifié par un unique email de clôture');
-        self::assertSame('agent@test.com', $mails[0]['to'], 'L\'email de clôture doit être adressé à l\'agent qui a soumis');
-        self::assertStringContainsString('Demande validée', (string) $mails[0]['subject']);
+        // Contrat d'envoi : advanceWorkflow ne contacte jamais SMTP. La
+        // notification de clôture est une intention persistée dans l'outbox
+        // transactionnel `workflow_notifications`, émise ensuite par
+        // WorkflowNotificationWorker (cf. WorkflowNotificationWorkerTest).
+        $stmt = $this->db->getPdo()->prepare(
+            'SELECT recipient_email, subject, body, idempotency_key, status FROM workflow_notifications WHERE submission_id = ?'
+        );
+        $stmt->execute([$subId]);
+        $notifications = $stmt->fetchAll(\PDO::FETCH_ASSOC);
+        $stmt = null; // libère le verrou de lecture SQLite avant toute autre requête
+
+        self::assertCount(1, $notifications, 'La clôture doit produire une unique notification d\'agent');
+        self::assertSame('agent@test.com', $notifications[0]['recipient_email'], 'La notification de clôture doit être adressée à l\'agent qui a soumis');
+        self::assertStringContainsString('Demande validée', (string) $notifications[0]['subject']);
+        self::assertStringContainsString('validée', (string) $notifications[0]['body']);
+        self::assertSame(
+            'workflow-completion:' . $subId,
+            $notifications[0]['idempotency_key'],
+            'La clé d\'idempotence doit être dérivée de la transition de clôture pour empêcher un second envoi'
+        );
+        self::assertSame('pending', $notifications[0]['status'], 'La notification attend le worker, elle n\'est pas envoyée par advanceWorkflow');
+        self::assertSame([], $GLOBALS['_test_mails'], 'advanceWorkflow ne doit émettre aucun mail direct (ni double envoi)');
     }
     public function testAdvanceWorkflowCreatesTokensForFirstGroup(): void
     {
@@ -424,11 +442,37 @@ final class AdvanceWorkflowTest extends Base
         $active = $pdo->prepare("SELECT COUNT(*) FROM tokens WHERE submission_id = ? AND step_id = ? AND done_at IS NULL AND invalidated_at IS NULL");
         $active->execute([$subId, $stepId]);
         self::assertSame(1, (int) $active->fetchColumn(), 'Un nouveau token actif doit être recréé après invalidation.');
+        $active = null;
 
-        // L'email du nouveau lien a été (re)envoyé.
-        $mails = $GLOBALS['_test_mails'];
-        self::assertNotEmpty($mails, 'Le nouveau lien doit être renvoyé par email.');
-        self::assertSame('validator@test.com', $mails[count($mails) - 1]['to']);
+        $newToken = $pdo->prepare("SELECT id FROM tokens WHERE submission_id = ? AND step_id = ? AND done_at IS NULL AND invalidated_at IS NULL");
+        $newToken->execute([$subId, $stepId]);
+        $newTokenId = (string) $newToken->fetchColumn();
+        $newToken = null;
+        self::assertNotSame('', $newTokenId, 'Le token recréé doit être identifié.');
+
+        // Le renvoi du lien est une intention enfilée dans l'outbox
+        // `workflow_notifications` (pending), jamais un envoi SMTP direct :
+        // c'est WorkflowNotificationWorker qui émet, avec la clé d'idempotence
+        // pour ne pas doubler l'envoi lors d'un rejeu.
+        $stmt = $pdo->prepare(
+            'SELECT recipient_email, step_id, token_id, subject, idempotency_key, status FROM workflow_notifications WHERE submission_id = ?'
+        );
+        $stmt->execute([$subId]);
+        $notifications = $stmt->fetchAll(\PDO::FETCH_ASSOC);
+        $stmt = null;
+
+        self::assertCount(1, $notifications, 'La recréation doit produire une unique notification de nouveau lien');
+        self::assertSame('validator@test.com', $notifications[0]['recipient_email'], 'Le nouveau lien doit viser le destinataire de l\'étape');
+        self::assertSame($stepId, $notifications[0]['step_id']);
+        self::assertSame($newTokenId, $notifications[0]['token_id'], 'La notification doit porter le token effectivement recréé');
+        self::assertStringContainsString('[Action requise]', (string) $notifications[0]['subject']);
+        self::assertSame(
+            'workflow-step:' . $subId . ':' . $stepId . ':validator@test.com',
+            $notifications[0]['idempotency_key'],
+            'La clé d\'idempotence doit porter la transition (soumission/étape/destinataire)'
+        );
+        self::assertSame('pending', $notifications[0]['status'], 'L\'intention attend le worker, pas un envoi direct');
+        self::assertSame([], $GLOBALS['_test_mails'], 'Le nouveau lien est enfilé pour le worker, aucun mail direct ne doit partir');
 
         // L'audit explicite de recréation est journalisé.
         $audit = $pdo->prepare("SELECT COUNT(*) FROM audit_log WHERE action = 'workflow_step_recreated_after_invalidation' AND target = ?");

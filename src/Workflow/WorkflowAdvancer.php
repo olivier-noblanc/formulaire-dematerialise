@@ -67,17 +67,26 @@ final readonly class WorkflowAdvancer
         // et empêcher les doublons entre requêtes concurrentes.
         // BaseRepository expose beginTransaction/commit/rollBack — les repos
         // partagent la même connexion PDO (Database singleton).
-        // B3 : les notifications sont accumulées puis envoyées APRÈS le commit
-        // (voir flushNotifications) pour ne pas tenir le verrou d'écriture
-        // SQLite pendant l'I/O SMTP.
-        $notifications = [];
-        $this->tokenRepository->beginImmediateTransaction();
+        // Les notifications sont persistées dans l'outbox avant le commit.
+        $ownsTransaction = !$this->tokenRepository->inTransaction();
+        if ($ownsTransaction) {
+            $this->tokenRepository->beginImmediateTransaction();
+        }
         $committed = false;
         try {
+            $freshSubmission = $this->getSubmissionWithFormLabel($submissionId);
+            if ($freshSubmission === null || $freshSubmission['closed_at'] !== null || $freshSubmission['status'] !== SubmissionStatus::EnCours->value) {
+                if ($ownsTransaction) $this->tokenRepository->rollBack();
+                return;
+            }
+            $submission = $freshSubmission;
             // Tokens déjà créés (lu dans la transaction pour un snapshot cohérent)
             $tokensByStep = [];
             foreach ($this->tokenRepository->findStepIdsAndDonesBySubmission($submissionId) as $t) {
                 $tokensByStep[(string) $t['step_id']][] = $t['done_at'];
+            }
+            foreach ($this->tokenRepository->findGloballyClosedSteps($submissionId) as $closure) {
+                $tokensByStep[(string) $closure['step_id']] = [gmdate('Y-m-d H:i:s')];
             }
 
             // B-W1 fix (audit fonctionnel 2026-07-26) : si toutes les étapes de TOUS les
@@ -100,10 +109,9 @@ final readonly class WorkflowAdvancer
                         $submissionId,
                         $now,
                         $expiresAt,
-                        $notifications
                     );
                     if ($tokenCreated) {
-                        $this->tokenRepository->commit();
+                        if ($ownsTransaction) $this->tokenRepository->commit();
                         $committed = true;
                         return;
                     }
@@ -111,7 +119,7 @@ final readonly class WorkflowAdvancer
                     // invalides), on ne le considère PAS comme complété. On sort en
                     // attendant qu'une action humaine corrige la config (condition,
                     // recipients) — la soumission reste en_cours, pas clôturée.
-                    $this->tokenRepository->commit();
+                    if ($ownsTransaction) $this->tokenRepository->commit();
                     $committed = true;
                     \App\Core\App::audit()->log(
                         'workflow_stalled',
@@ -124,7 +132,7 @@ final readonly class WorkflowAdvancer
 
                 // Vérifier si toutes les étapes de cet ordre sont validées
                 if (!$this->isGroupComplete($groupe, $tokensByStep)) {
-                    $this->tokenRepository->commit();
+                    if ($ownsTransaction) $this->tokenRepository->commit();
                     $committed = true;
                     return;
                 }
@@ -135,7 +143,7 @@ final readonly class WorkflowAdvancer
             // tokens existent — sinon la soumission n'avait aucune étape active.
             if ($tokensByStep === []) {
                 // Aucune étape active dans le formulaire → on ne clôture PAS
-                $this->tokenRepository->commit();
+                if ($ownsTransaction) $this->tokenRepository->commit();
                 $committed = true;
                 \App\Core\App::audit()->log(
                     'workflow_no_steps',
@@ -152,27 +160,25 @@ final readonly class WorkflowAdvancer
             // advance() a déjà clôturé la soumission — premier commit gagne,
             // on rollback et on sort sans notifier (pas de double email).
             if (!$this->submissionRepository->closeWithStatus($submissionId, $now, SubmissionStatus::Valide->value)) {
-                $this->tokenRepository->rollBack();
+                if ($ownsTransaction) $this->tokenRepository->rollBack();
                 return;
             }
 
-            $this->tokenRepository->commit();
+            $this->enqueueAgentCompletionNotification($submissionId, $submission, $now);
+            if ($ownsTransaction) $this->tokenRepository->commit();
             $committed = true;
-
-            // Notifier l'agent (hors transaction — side effect)
-            $this->notifyAgentOfCompletion($submission);
         } catch (\Throwable $e) {
-            if (!$committed && $this->tokenRepository->inTransaction()) {
+            if ($ownsTransaction && !$committed && $this->tokenRepository->inTransaction()) {
                 $this->tokenRepository->rollBack();
             }
             throw $e;
-        } finally {
-            // B3 : envoi SMTP hors transaction — le verrou d'écriture SQLite ne
-            // doit pas être tenu pendant l'I/O réseau.
-            if ($committed) {
-                $this->flushNotifications($notifications);
-            }
         }
+    }
+
+    /** Advance using the caller's already-open transaction; never commits or sends mail. */
+    public function advanceInTransaction(string $submissionId): void
+    {
+        $this->advance($submissionId);
     }
 
 /**
@@ -202,13 +208,19 @@ final readonly class WorkflowAdvancer
      *
      * @param array{submitted_by: string, form_label: string} $submission
      */
-    private function notifyAgentOfCompletion(mixed $submission): void
+    private function enqueueAgentCompletionNotification(string $submissionId, mixed $submission, string $now): void
     {
         $agentEmail = $submission['submitted_by'] ?? '';
         if (filter_var($agentEmail, FILTER_VALIDATE_EMAIL) !== false) {
             $subject = 'Demande validée — ' . ($submission['form_label'] ?? '');
             $body = $this->mailService->renderEmailTemplate('Demande validée', '<p>Votre demande a été validée.</p>');
-            $this->mailService->send($agentEmail, $subject, $body);
+            $enqueued = $this->tokenRepository->enqueueWorkflowNotification(
+                $this->generateUuid(), $submissionId, null, null, $agentEmail, $subject, $body,
+                'workflow-completion:' . $submissionId, $now
+            );
+            if (!$enqueued) {
+                throw new \RuntimeException('Impossible d’enregistrer la notification de clôture workflow.');
+            }
         }
     }
 

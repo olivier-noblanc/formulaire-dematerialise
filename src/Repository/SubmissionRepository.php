@@ -316,4 +316,20 @@ final class SubmissionRepository extends BaseRepository
         $result = $this->fetchOne('SELECT form_id FROM submissions WHERE id = ?', [$submissionId]);
         return $result !== null ? (string) $result['form_id'] : null;
     }
+
+    /**
+     * Relecture fraîche de l'état de clôture d'une soumission.
+     *
+     * Sert de garde anti-course : avant d'écrire le résultat d'une action
+     * longue, l'appelant doit pouvoir vérifier qu'aucune clôture concurrente
+     * n'a eu lieu depuis sa lecture pré-vol.
+     *
+     * @return array{status: string, closed_at: string|null}|null
+     */
+    public function findStateById(string $submissionId): ?array
+    {
+        /** @var array{status: string, closed_at: string|null}|null $result */
+        $result = $this->fetchOne('SELECT status, closed_at FROM submissions WHERE id = ?', [$submissionId]);
+        return $result;
+    }
 }

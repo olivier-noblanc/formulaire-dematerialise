@@ -49,6 +49,8 @@ use App\Token\TokenService;
 use App\Validation\ValidationService;
 use App\Workflow\ConditionEvaluator;
 use App\Workflow\WorkflowEngine;
+use App\Repository\WorkflowNotificationRepository;
+use App\Workflow\WorkflowNotificationWorker;
 
 // Charger la config traditionnelle (définit BASE_URL, DB_PATH, etc.)
 require_once __DIR__ . '/../config.php';
@@ -89,8 +91,11 @@ $app->set(PersonaService::class, new PersonaService($db));
 $settings = $app->get(SettingsService::class);
 $mailRepo = new MailRepository($db);
 $app->set(MailRepository::class, $mailRepo);
+$workflowNotificationRepo = new WorkflowNotificationRepository($db);
+$app->set(WorkflowNotificationRepository::class, $workflowNotificationRepo);
 $mail = new MailService($mailRepo, $settings);
 $app->set(MailService::class, $mail);
+$app->set(WorkflowNotificationWorker::class, new WorkflowNotificationWorker($workflowNotificationRepo, $mail));
 $app->get(AuthService::class)->setMailer($mail);
 
 $fields = $app->get(FieldService::class);

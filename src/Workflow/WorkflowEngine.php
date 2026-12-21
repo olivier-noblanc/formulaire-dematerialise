@@ -38,15 +38,26 @@ final readonly class WorkflowEngine
     ) {
         $this->tokenRepository = $tokenRepository ?? \App\Core\App::getInstance()->get(TokenRepository::class);
         $this->formRepository = $formRepository ?? \App\Core\App::getInstance()->get(FormRepository::class);
-        $this->validationHandler = new TokenValidationHandler(
-            $this->tokenRepository,
-            $this->submissionRepository,
-            $this->mailService,
-        );
         $this->recipientResolver = new RecipientResolver(
             $this->settingsService,
             $this->submissionRepository,
             $this->formRepository,
+        );
+        $advancer = new WorkflowAdvancer(
+            $this->settingsService,
+            $this->mailService,
+            $this->fieldService,
+            $this->conditionEvaluator,
+            $this->recipientResolver,
+            $this->submissionRepository,
+            $this->tokenRepository,
+            $this->formRepository,
+        );
+        $this->validationHandler = new TokenValidationHandler(
+            $this->tokenRepository,
+            $this->submissionRepository,
+            $this->mailService,
+            $advancer,
         );
     }
 
@@ -242,6 +253,12 @@ final readonly class WorkflowEngine
             $this->advanceWorkflow(...),
             $this->getTokenWithContext(...),
         );
+    }
+
+    /** @return array{status: string, closure_id?: string} */
+    public function validateStepGlobally(string $token, ?string $actor = null): array
+    {
+        return $this->validationHandler->validateStepGlobally($token, $actor);
     }
 
     public function hasActiveSubmissions(string $formId): int

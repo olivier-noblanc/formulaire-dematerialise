@@ -197,4 +197,49 @@ trait TokenReadSubmissionTrait
         );
         return $result;
     }
+
+    public function countEffectiveRecipientsForStep(string $submissionId, string $stepId): int
+    {
+        $row = $this->fetchOne(
+            'SELECT COUNT(DISTINCT email) AS count FROM tokens WHERE submission_id = ? AND step_id = ? AND invalidated_at IS NULL',
+            [$submissionId, $stepId]
+        );
+        return (int) ($row['count'] ?? 0);
+    }
+
+    /** @return array{token_id: string, submission_id: string, step_id: string, email: string, done_at: string|null, invalidated_at: string|null, expires_at: string|null, closed_at: string|null, submission_status: string, step_active: int, step_recipient_count: int, closure_exists: int}|null */
+    public function findGlobalValidationContext(string $token): ?array
+    {
+        /** @var array{token_id: string, submission_id: string, step_id: string, email: string, done_at: string|null, invalidated_at: string|null, expires_at: string|null, closed_at: string|null, submission_status: string, step_active: int, step_recipient_count: int, closure_exists: int}|null $result */
+        $result = $this->fetchOne(
+            'SELECT t.id AS token_id, t.submission_id, t.step_id, t.email, t.done_at, t.invalidated_at, t.expires_at, s.closed_at, s.status AS submission_status, st.actif AS step_active,
+                    (SELECT COUNT(DISTINCT sr.email) FROM step_recipients sr WHERE sr.step_id = t.step_id) AS step_recipient_count,
+                    EXISTS (SELECT 1 FROM workflow_step_closures c WHERE c.submission_id = t.submission_id AND c.step_id = t.step_id) AS closure_exists
+             FROM tokens t JOIN submissions s ON s.id = t.submission_id JOIN steps st ON st.id = t.step_id WHERE t.token = ?',
+            [$token]
+        );
+        return $result;
+    }
+
+    public function insertGlobalClosure(string $id, string $submissionId, string $stepId, string $tokenId, ?string $actor, string $closedAt): int
+    {
+        $stmt = $this->pdo()->prepare('INSERT INTO workflow_step_closures (id, submission_id, step_id, token_id, actor, closed_at) SELECT ?,?,?,?,?,? WHERE NOT EXISTS (SELECT 1 FROM workflow_step_closures WHERE submission_id = ? AND step_id = ?)');
+        $stmt->execute([$id, $submissionId, $stepId, $tokenId, $actor, $closedAt, $submissionId, $stepId]);
+        return $stmt->rowCount();
+    }
+
+    public function invalidateActiveTokensForStep(string $submissionId, string $stepId, string $at): int
+    {
+        $stmt = $this->pdo()->prepare('UPDATE tokens SET invalidated_at = ? WHERE submission_id = ? AND step_id = ? AND done_at IS NULL AND invalidated_at IS NULL');
+        $stmt->execute([$at, $submissionId, $stepId]);
+        return $stmt->rowCount();
+    }
+
+    /** @return list<array{step_id: string}> */
+    public function findGloballyClosedSteps(string $submissionId): array
+    {
+        /** @var list<array{step_id: string}> $result */
+        $result = $this->fetchAll('SELECT step_id FROM workflow_step_closures WHERE submission_id = ?', [$submissionId]);
+        return $result;
+    }
 }

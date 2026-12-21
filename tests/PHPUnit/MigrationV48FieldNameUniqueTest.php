@@ -85,7 +85,7 @@ final class MigrationV48FieldNameUniqueTest extends TestCase
     {
         $pdo = $this->migratedPdo();
 
-        self::assertSame(48, (int) $pdo->query('SELECT MAX(version) FROM schema_version')->fetchColumn());
+        self::assertSame(\DBM_LATEST_SCHEMA_VERSION, (int) $pdo->query('SELECT MAX(version) FROM schema_version')->fetchColumn());
 
         $index = $pdo->query(
             "SELECT sql FROM sqlite_master WHERE type='index' AND name='idx_ff_form_field_name'"

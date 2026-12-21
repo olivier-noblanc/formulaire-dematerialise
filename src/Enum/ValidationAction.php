@@ -8,6 +8,7 @@ enum ValidationAction: string
 {
     case Valider = 'valider';
     case Refuser = 'refuser';
+    case ValiderEtape = 'valider_etape';
     /**
      * Annulation par l'agent ou un admin (TokenService::cancel()).
      *

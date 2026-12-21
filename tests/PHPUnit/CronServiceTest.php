@@ -137,6 +137,7 @@ final class CronServiceTest extends TestCase
         self::assertContains('remind', $keys);
         self::assertContains('alert_check', $keys);
         self::assertContains('rgpd_purge', $keys);
+        self::assertContains('workflow_notifications', $keys);
         self::assertContains('mail_outbox', $keys);
     }
 
@@ -289,10 +290,11 @@ final class CronServiceTest extends TestCase
         $stmt = $pdo->query("SELECT task_key FROM lazy_cron ORDER BY task_key");
         $keys = $stmt->fetchAll(\PDO::FETCH_COLUMN);
 
-        self::assertCount(4, $keys);
+        self::assertCount(5, $keys);
         self::assertContains('alert_check', $keys);
         self::assertContains('remind', $keys);
         self::assertContains('rgpd_purge', $keys);
+        self::assertContains('workflow_notifications', $keys);
         self::assertContains('mail_outbox', $keys);
     }
 

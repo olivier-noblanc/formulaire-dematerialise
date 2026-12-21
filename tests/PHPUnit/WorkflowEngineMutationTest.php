@@ -356,37 +356,71 @@ final class WorkflowEngineMutationTest extends TestCase
         );
     }
 
-    // ── Mutant #7 — WorkflowEngine.php:601 MethodCallRemoval sur `$this->mailService->send()` ──
+    // ── Mutant #7 — TokenValidationHandler.php:171 MethodCallRemoval sur l'enqueue du refus ──
 
     /**
-     * Mutant #7 : MethodCallRemoval supprime l'envoi du mail "Demande refusée"
-     * à l'agent. L'agent n'est plus notifié du refus → mauvaise UX.
+     * Mutant #7 : MethodCallRemoval supprime l'enregistrement de la notification
+     * "Demande refusée". L'agent n'est plus notifié du refus → mauvaise UX, et
+     * aucun worker ne peut rattraper l'intention perdue.
      *
-     * Pattern A : capture dans $GLOBALS['_test_mails'] et assertion sur
-     * sujet + body + destinataire.
+     * Nouveau contrat (outbox transactionnelle) : validateToken(..., 'refuser')
+     * n'envoie PLUS de mail direct. Il persiste une ligne `pending` dans
+     * workflow_notifications, émise ensuite par WorkflowNotificationWorker et
+     * par lui seul. On assert donc sur l'outbox réelle (destinataire, sujet,
+     * corps, idempotency_key, status) plus l'absence de mail direct
+     * (Pattern A : $GLOBALS['_test_mails'] doit rester vide).
      */
-    public function testValidateTokenRefuserSendsRefusedEmailToAgent(): void
+    public function testValidateTokenRefuserEnqueuesRefusedNotificationInOutbox(): void
     {
         [$formId, $stepId] = $this->createTestForm();
         // createTestSubmission met submitted_by='agent@test.com' par défaut
         $subId = $this->createTestSubmission($formId);
-        [, $tokenVal] = $this->createTestToken($subId, $stepId);
+        [$tokenId, $tokenVal] = $this->createTestToken($subId, $stepId);
 
-        $this->workflow->validateToken($tokenVal, ValidationAction::Refuser->value, 'Motif détaillé mutant #7');
+        $result = $this->workflow->validateToken($tokenVal, ValidationAction::Refuser->value, 'Motif détaillé mutant #7');
+        self::assertSame('ok', $result['status']);
 
-        // Un mail "Demande refusée" doit être envoyé à l'agent avec le motif dans le body
-        $found = false;
-        foreach ($GLOBALS['_test_mails'] ?? [] as $mail) {
-            if (($mail['to'] ?? '') === 'agent@test.com'
-                && str_contains($mail['subject'] ?? '', 'Demande refusée')
-                && str_contains($mail['body'] ?? '', 'Motif détaillé mutant #7')) {
-                $found = true;
-                break;
-            }
-        }
-        self::assertTrue(
-            $found,
-            'Mutant #7 MethodCallRemoval: un mail "Demande refusée" avec le motif doit être envoyé à l\'agent.'
+        $stmt = $this->db->getPdo()->prepare(
+            'SELECT recipient_email, step_id, token_id, subject, body, idempotency_key, status, attempts, sent_at
+             FROM workflow_notifications WHERE submission_id = ?'
+        );
+        $stmt->execute([$subId]);
+        $notification = $stmt->fetch(\PDO::FETCH_ASSOC);
+        $stmt = null; // SQLite : libère le verrou de lecture avant la suite (piège SQLITE_LOCKED, AGENTS.md)
+
+        self::assertIsArray(
+            $notification,
+            'Mutant #7 MethodCallRemoval: refuser doit persister une notification dans workflow_notifications.'
+        );
+        self::assertSame(
+            'agent@test.com',
+            $notification['recipient_email'],
+            'Mutant #7: la notification de refus doit cibler l\'agent demandeur.'
+        );
+        self::assertSame($stepId, $notification['step_id']);
+        self::assertSame($tokenId, $notification['token_id']);
+        self::assertSame(
+            'Demande refusée — Test Mutant Form',
+            $notification['subject'],
+            'Mutant #7: le sujet doit annoncer le refus avec le libellé du formulaire.'
+        );
+        self::assertStringContainsString('Motif détaillé mutant #7', $notification['body']);
+        self::assertSame(
+            'workflow-refusal:' . $subId . ':' . $tokenId,
+            $notification['idempotency_key'],
+            'Mutant #7: la clé d\'idempotence doit lier le refus à la soumission et au token.'
+        );
+        self::assertSame(
+            'pending',
+            $notification['status'],
+            'Mutant #7: la ligne doit rester pending — seule WorkflowNotificationWorker émet le mail.'
+        );
+        self::assertSame(0, (int) $notification['attempts']);
+        self::assertNull($notification['sent_at']);
+        self::assertSame(
+            [],
+            $GLOBALS['_test_mails'],
+            'Mutant #7: aucun mail direct ne doit partir depuis validateToken (émission réservée au worker).'
         );
     }
 
