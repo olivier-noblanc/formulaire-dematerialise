@@ -28,6 +28,53 @@ trait TokenWriteQueriesTrait
         );
     }
     /**
+     * Identifiants des jetons encore en attente (ni traités, ni invalidés) d'un
+     * destinataire sur une étape, limités aux demandes en cours du formulaire.
+     *
+     * Les jetons déjà validés (`done_at`) ne sont jamais retournés : retirer un
+     * destinataire ne doit pas effacer une validation effectuée. Les demandes
+     * clôturées sont exclues : leur historique reste intact.
+     *
+     * @return list<string>
+     */
+    public function findInvalidatableTokenIds(
+        string $formId,
+        string $stepId,
+        string $email,
+        string $submissionStatus
+    ): array {
+        /** @var list<array{id: string}> $rows */
+        $rows = $this->fetchAll(
+            'SELECT t.id FROM tokens t JOIN submissions s ON s.id = t.submission_id
+             WHERE t.step_id = ? AND lower(t.email) = ? AND t.done_at IS NULL AND t.invalidated_at IS NULL
+               AND s.form_id = ? AND s.status = ? AND s.closed_at IS NULL
+             ORDER BY t.id',
+            [$stepId, strtolower($email), $formId, $submissionStatus]
+        );
+        return array_column($rows, 'id');
+    }
+
+    /**
+     * Invalide des jetons déjà ciblés (CAS : seuls les jetons encore en attente
+     * sont modifiés). Retourne le nombre de jetons effectivement invalidés.
+     *
+     * @param list<string> $tokenIds
+     */
+    public function invalidateTokensByIds(array $tokenIds, string $at): int
+    {
+        if ($tokenIds === []) {
+            return 0;
+        }
+        $placeholders = implode(',', array_fill(0, count($tokenIds), '?'));
+        $stmt = $this->pdo()->prepare(
+            "UPDATE tokens SET invalidated_at = ?
+             WHERE id IN ($placeholders) AND done_at IS NULL AND invalidated_at IS NULL"
+        );
+        $stmt->execute(array_merge([$at], $tokenIds));
+        return $stmt->rowCount();
+    }
+
+    /**
      * @param array<int, string> $submissionIds
      */
     public function deleteBySubmissionIds(array $submissionIds): int

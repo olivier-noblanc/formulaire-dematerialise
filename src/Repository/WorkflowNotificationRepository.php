@@ -39,4 +39,28 @@ final class WorkflowNotificationRepository extends BaseRepository
         $stmt->execute([$status, $status, $now, $error, $nextRetryAt, $id, $expectedStatus]);
         return $stmt->rowCount() === 1;
     }
+
+    /**
+     * Annule les notifications encore en file d'un jeton invalidé (destinataire
+     * retiré de l'étape) : un lien mort ne doit jamais partir.
+     *
+     * Seul l'état `pending` est concerné — une notification déjà `running`
+     * (worker en cours) est laissée au worker, qui échouera ou aboutira selon
+     * le résultat SMTP déjà engagé.
+     *
+     * @param list<string> $tokenIds
+     */
+    public function cancelPendingForTokenIds(array $tokenIds, string $reason): int
+    {
+        if ($tokenIds === []) {
+            return 0;
+        }
+        $placeholders = implode(',', array_fill(0, count($tokenIds), '?'));
+        $stmt = $this->pdo()->prepare(
+            "UPDATE workflow_notifications SET status = 'failed', last_error = ?
+             WHERE status = 'pending' AND token_id IN ($placeholders)"
+        );
+        $stmt->execute(array_merge([$reason], $tokenIds));
+        return $stmt->rowCount();
+    }
 }

@@ -30,11 +30,21 @@ final class AdminRecipientHandler
             return ['error' => 'Le destinataire "' . \App\Core\App::html()->escape($email) . '" n\'est ni une adresse email valide ni une référence dynamique {{field_name}}. Format attendu : prenom.nom@' . App::settings()->get('email_domain', 'exemple.invalid') . ' ou {{nom_du_champ}}'];
         }
         try {
-            $repo = App::getInstance()->get(\App\Repository\FormRepository::class);
-            $repo->createRecipient($step_id, $email);
+            // Choix explicite : propager (ou non) le nouveau destinataire aux
+            // demandes déjà en cours sur ce formulaire. Case décochée = aucune
+            // propagation, seul le circuit futur est modifié.
+            $apply_active = (string) ($_POST['apply_active'] ?? '') === '1';
+            $sync = App::workflow()->addStepRecipient($step_id, $email, $apply_active);
             $label = $is_dynamic ? "Destinataire dynamique $email ajouté" : "Destinataire $email ajouté";
+            if ($apply_active) {
+                $label .= ' ; demandes en cours : ' . $sync['created'] . ' jeton(s) créé(s), '
+                    . $sync['skipped'] . ' ignorée(s)';
+            }
             App::audit()->log('recipient_add', 'step:' . $step_id, $label);
-            return ['redirect' => 'index.php?p=admin_forms&form_id=' . urlencode($get_form_id) . '#step-' . urlencode($step_id)];
+            $query = $apply_active
+                ? '&sync_created=' . $sync['created'] . '&sync_skipped=' . $sync['skipped']
+                : '';
+            return ['redirect' => 'index.php?p=admin_forms&form_id=' . urlencode($get_form_id) . $query . '#step-' . urlencode($step_id)];
         } catch (\PDOException $e) {
             // @silent-ok: fallback returns user-facing error
             error_log('handleAddRecipient error: ' . $e->getMessage());
@@ -52,11 +62,27 @@ final class AdminRecipientHandler
             return ['error' => $err];
         }
         try {
-            $repo = App::getInstance()->get(\App\Repository\FormRepository::class);
-            $step_id_for_anchor = $repo->findRecipientStepId($recipient_id);
-            $repo->deleteRecipient($recipient_id);
-            $anchor = $step_id_for_anchor !== null ? '#step-' . urlencode($step_id_for_anchor) : '#workflow';
-            return ['redirect' => 'index.php?p=admin_forms&form_id=' . urlencode($get_form_id) . $anchor];
+            // Choix explicite : invalider (ou non) les jetons encore en attente du
+            // destinataire sur les demandes en cours. Case décochée = jetons
+            // conservés, historique et validations déjà faites jamais modifiés.
+            $invalidate_active = (string) ($_POST['invalidate_active'] ?? '') === '1';
+            $result = App::workflow()->removeStepRecipient($recipient_id, $invalidate_active);
+            $anchor = $result['step_id'] !== '' ? '#step-' . urlencode($result['step_id']) : '#workflow';
+            if ($result['removed']) {
+                $label = "Destinataire retiré de l'étape";
+                if ($invalidate_active) {
+                    $label .= $result['dynamic']
+                        ? ' ; destinataire dynamique : jetons non invalidés automatiquement (adresse résolue par demande)'
+                        : ' ; ' . $result['invalidated'] . ' jeton(s) en attente invalidé(s) sur les demandes en cours';
+                } else {
+                    $label .= ' ; jetons existants conservés';
+                }
+                App::audit()->log('recipient_remove', 'step:' . $result['step_id'], $label);
+            }
+            $query = $invalidate_active
+                ? '&sync_invalidated=' . $result['invalidated'] . '&sync_dynamic=' . ($result['dynamic'] ? '1' : '0')
+                : '';
+            return ['redirect' => 'index.php?p=admin_forms&form_id=' . urlencode($get_form_id) . $query . $anchor];
         } catch (\PDOException $e) {
             // @silent-ok: fallback returns user-facing error
             error_log('handleDeleteRecipient error: ' . $e->getMessage());
