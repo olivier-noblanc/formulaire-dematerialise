@@ -132,24 +132,30 @@ final class AuditBugsTest extends TestCase
         self::assertSame('ok', $result['status'], "Valider doit retourner ok, pas autre chose");
     }
 
-    public function testValidateTokenRefuserActionSendsRefusedEmail(): void
+    public function testValidateTokenRefuserActionEnqueuesRefusedEmail(): void
     {
         [$formId, $stepId] = $this->createFormWithStep();
         $subId = $this->createSubmission($formId, 'refuser-agent@test.com');
         $token = $this->createToken($subId, $stepId, 'validator-refuser@test.com');
 
-        $beforeMails = count($GLOBALS['_test_mails'] ?? []);
+        $GLOBALS['_test_mails'] = [];
         $result = $this->workflow->validateToken($token, ValidationAction::Refuser->value, 'Motif test');
 
         self::assertSame('ok', $result['status']);
         self::assertSame(SubmissionStatus::Refuse->value, $this->subRepo->findByIdWithForm($subId)['status']);
 
-        // Vérifier qu'un email a été envoyé à l'agent pour le refus
-        $afterMails = $GLOBALS['_test_mails'] ?? [];
-        self::assertGreaterThan($beforeMails, count($afterMails), 'un email doit partir');
-        $lastMail = end($afterMails);
-        self::assertSame('refuser-agent@test.com', $lastMail['to']);
-        self::assertStringContainsString('refusée', $lastMail['subject']);
+        // Le refus persiste l'intention dans l'outbox transactionnelle ; l'émission
+        // SMTP est le travail de WorkflowNotificationWorker, jamais du chemin de
+        // validation (une écriture = un envoi, pas d'I/O réseau dans la transaction).
+        $stmt = $this->db->getPdo()->prepare('SELECT recipient_email, subject, status FROM workflow_notifications WHERE submission_id = ?');
+        $stmt->execute([$subId]);
+        $notification = $stmt->fetch(\PDO::FETCH_ASSOC);
+        $stmt = null;
+        self::assertIsArray($notification, 'une notification de refus doit être enfilée');
+        self::assertSame('refuser-agent@test.com', $notification['recipient_email']);
+        self::assertStringContainsString('refusée', (string) $notification['subject']);
+        self::assertSame('pending', $notification['status'], 'la notification attend le worker');
+        self::assertSame([], $GLOBALS['_test_mails'], 'aucun email ne doit partir de façon synchrone');
     }
 
     // ── Helpers ─────────────────────────────────────────────────────────

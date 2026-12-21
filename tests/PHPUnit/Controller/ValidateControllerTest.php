@@ -255,16 +255,16 @@ final class ValidateControllerTest extends TestCase
         $stmt->execute([$subId]);
         self::assertSame(SubmissionStatus::Refuse->value, $stmt->fetchColumn(), 'Soumission doit être refuse');
 
-        // Un email doit être envoyé à l'agent
-        $foundAgentEmail = false;
-        foreach ($GLOBALS['_test_mails'] ?? [] as $mail) {
-            if ($mail['to'] === 'agent-refuse@test.com') {
-                $foundAgentEmail = true;
-                self::assertStringContainsString('refus', $mail['subject']);
-                break;
-            }
-        }
-        self::assertTrue($foundAgentEmail, 'Agent doit recevoir un email de refus');
+        // La notification de refus est persistée dans l'outbox : le contrôleur ne
+        // déclenche aucun SMTP direct (émission différée par le worker).
+        $notificationStmt = $pdo->prepare('SELECT recipient_email, subject, status FROM workflow_notifications WHERE submission_id = ?');
+        $notificationStmt->execute([$subId]);
+        $notification = $notificationStmt->fetch(\PDO::FETCH_ASSOC);
+        $notificationStmt = null;
+        self::assertIsArray($notification, 'Agent doit recevoir une notification de refus');
+        self::assertSame('agent-refuse@test.com', $notification['recipient_email']);
+        self::assertStringContainsString('refus', (string) $notification['subject']);
+        self::assertSame('pending', $notification['status']);
     }
 
     // ── Helpers ─────────────────────────────────────────────────────────

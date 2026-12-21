@@ -207,7 +207,7 @@ trait TokenReadSubmissionTrait
         return (int) ($row['count'] ?? 0);
     }
 
-    /** @return array{token_id: string, submission_id: string, step_id: string, email: string, done_at: string|null, invalidated_at: string|null, expires_at: string|null, closed_at: string|null, submission_status: string, step_active: int}|null */
+    /** @return array{token_id: string, submission_id: string, step_id: string, email: string, done_at: string|null, invalidated_at: string|null, expires_at: string|null, closed_at: string|null, submission_status: string, step_active: int, step_recipient_count: int, closure_exists: int}|null */
     public function findGlobalValidationContext(string $token): ?array
     {
         /** @var array{token_id: string, submission_id: string, step_id: string, email: string, done_at: string|null, invalidated_at: string|null, expires_at: string|null, closed_at: string|null, submission_status: string, step_active: int, step_recipient_count: int, closure_exists: int}|null $result */

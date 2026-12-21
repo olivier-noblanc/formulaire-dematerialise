@@ -90,20 +90,17 @@ final readonly class TokenValidationHandler
                 return ['status' => 'closed', 'data' => $t];
             }
 
-            if ((bool)($t['expires_at'])) {
-                // B1 fix (audit 2026-07-26) : les dates sont stockées en UTC (soit via
-                // SQLite datetime('now'), soit via PHP gmdate()). strtotime() sans
-                // fuseau explicite interprète la chaîne avec le fuseau serveur
-                // (Europe/Paris en prod), causant un décalage de 1-2h : tokens
-                // marqués expirés trop tôt. On force l'interprétation UTC en suffixant
-                // la chaîne avec ' UTC' (notation reconnue par strtotime).
-                // Même pattern que les fixes historiques #12 (alert_check.php) et
-                // v10.22.0 (remind.php) — n'avait pas été appliqué ici.
-                $expTs = strtotime($t['expires_at'] . ' UTC');
-                if ($expTs !== false && $expTs < time()) {
-                    $this->tokenRepository->rollBack();
-                    return ['status' => 'expired', 'data' => $t];
-                }
+            // B1 fix (audit 2026-07-26) : les dates sont stockées en UTC (soit via
+            // SQLite datetime('now'), soit via PHP gmdate()). strtotime() sans
+            // fuseau explicite interprète la chaîne avec le fuseau serveur
+            // (Europe/Paris en prod), causant un décalage de 1-2h : tokens
+            // marqués expirés trop tôt. isExpired() force l'interprétation UTC
+            // (suffixe ' UTC') et partage ce motif avec validateStepGlobally().
+            // Même pattern que les fixes historiques #12 (alert_check.php) et
+            // v10.22.0 (remind.php).
+            if ($this->isExpired($t['expires_at'] ?? null)) {
+                $this->tokenRepository->rollBack();
+                return ['status' => 'expired', 'data' => $t];
             }
 
             $comment = mb_substr($comment, 0, 1000);
@@ -200,6 +197,11 @@ final readonly class TokenValidationHandler
         return ['status' => 'ok', 'data' => $t];
     }
 
+    /**
+     * Valide l'étape courante pour TOUS ses destinataires (verrou durable).
+     *
+     * @return array{status: string, closure_id?: string}
+     */
     public function validateStepGlobally(string $token, ?string $actor): array
     {
         if (preg_match('/^[a-f0-9]{64}$/', $token) !== 1) return ['status' => 'invalid'];
@@ -207,7 +209,7 @@ final readonly class TokenValidationHandler
         if ($context === null) return ['status' => 'invalid'];
         if ($context['invalidated_at'] !== null) return ['status' => 'invalidated'];
         if ($context['done_at'] !== null) return ['status' => 'already_done'];
-        if ($context['expires_at'] !== null && strtotime($context['expires_at'] . ' UTC') < time()) return ['status' => 'expired'];
+        if ($this->isExpired($context['expires_at'])) return ['status' => 'expired'];
         if ($context['closed_at'] !== null || $context['submission_status'] !== \App\Enum\SubmissionStatus::EnCours->value || $context['step_active'] !== 1) return ['status' => 'closed'];
         if ($this->tokenRepository->countEffectiveRecipientsForStep($context['submission_id'], $context['step_id']) < 2) return ['status' => 'not_multi_recipient'];
 
@@ -227,7 +229,7 @@ final readonly class TokenValidationHandler
                 if ($ownsTransaction) $this->tokenRepository->rollBack();
                 return ['status' => 'invalidated'];
             }
-            if ($fresh['expires_at'] !== null && strtotime($fresh['expires_at'] . ' UTC') < time()) {
+            if ($this->isExpired($fresh['expires_at'])) {
                 if ($ownsTransaction) $this->tokenRepository->rollBack();
                 return ['status' => 'expired'];
             }
@@ -278,5 +280,19 @@ final readonly class TokenValidationHandler
             if ($ownsTransaction && $this->tokenRepository->inTransaction()) $this->tokenRepository->rollBack();
             throw $e;
         }
+    }
+
+    /**
+     * Vrai si l'échéance UTC fournie est passée.
+     *
+     * Factorise le motif B1 (suffixe ' UTC' explicite + garde sur false) utilisé
+     * par validate() et validateStepGlobally(), pour que les deux chemins
+     * comparent la même chose.
+     */
+    private function isExpired(?string $expiresAt): bool
+    {
+        if ($expiresAt === null || $expiresAt === '') return false;
+        $expTs = strtotime($expiresAt . ' UTC');
+        return $expTs !== false && $expTs < time();
     }
 }

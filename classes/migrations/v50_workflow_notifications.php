@@ -13,14 +13,14 @@ function apply_migration_v50_workflow_notifications(PDO $pdo, int $currentVersio
         subject TEXT NOT NULL,
         body TEXT NOT NULL,
         idempotency_key TEXT NOT NULL UNIQUE,
-         status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'running', 'sent', 'failed')),
-         attempts INTEGER NOT NULL DEFAULT 0 CHECK (attempts >= 0),
+        status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'running', 'sent', 'failed')),
+        attempts INTEGER NOT NULL DEFAULT 0 CHECK (attempts >= 0),
         created_at DATETIME NOT NULL,
         sent_at DATETIME NULL,
         last_error TEXT NULL,
         next_retry_at DATETIME NULL
     )");
-    $columns = $pdo->query('PRAGMA table_info(workflow_notifications)')->fetchAll(PDO::FETCH_ASSOC);
+    $columns = _dbm_q($pdo, 'PRAGMA table_info(workflow_notifications)')->fetchAll(PDO::FETCH_ASSOC);
     $columnNames = array_column($columns, 'name');
     if (!in_array('next_retry_at', $columnNames, true)) {
         $pdo->exec('ALTER TABLE workflow_notifications ADD COLUMN next_retry_at DATETIME NULL');

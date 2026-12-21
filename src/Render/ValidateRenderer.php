@@ -111,6 +111,26 @@ final class ValidateRenderer
             $d   = json_decode($data['data'] ?? '{}', true);
             $nom = $htmlService->escape(SubmissionData::get($d, SubmissionField::PRENOM) . ' ' . SubmissionData::get($d, SubmissionField::NOM));
 
+            // ── Étape multi-destinataires ? ──
+            // La validation globale n'est proposée que si l'étape compte au moins
+            // deux destinataires effectifs (tokens actifs non invalidés, cf.
+            // FormStepsTrait::getWorkflowStepsWithTokens) : WorkflowEngine la
+            // refuse sur une étape mono-destinataire (statut not_multi_recipient).
+            $step_emails = [];
+            foreach ($all_wf_steps as $all_wf_step) {
+                if ($all_wf_step['id'] !== ($data['step_id'] ?? null)) {
+                    continue;
+                }
+                foreach (explode('|', (string) ($all_wf_step['emails'] ?? '')) as $step_email) {
+                    $step_email = trim($step_email);
+                    if ($step_email !== '' && !in_array($step_email, $step_emails, true)) {
+                        $step_emails[] = $step_email;
+                    }
+                }
+                break;
+            }
+            $multi_recipient_step = count($step_emails) >= 2;
+
             $html .= '<a href="index.php?p=my_validations" class="back-link">← Mes validations</a>' . "\n";
             $html .= '<span class="badge">' . $htmlService->escape($data['step_label'] ?? '') . '</span>' . "\n";
             $html .= '<h1>Action requise</h1>' . "\n";
@@ -243,6 +263,9 @@ final class ValidateRenderer
             // ── Boutons ──
             $html .= '  <div class="submit-buttons">' . "\n";
             $html .= '    <button type="submit" name="action" value="' . ValidationAction::Valider->value . '" class="btn-validate"><span aria-hidden="true">✅</span> Valider</button>' . "\n";
+            if ($multi_recipient_step) {
+                $html .= '    <button type="submit" name="action" value="' . ValidationAction::ValiderEtape->value . '" class="btn btn-secondary" title="Clôt l\'étape pour tous ses destinataires, y compris ceux qui n\'ont pas répondu"><span aria-hidden="true">✔✔</span> Valider pour toute l\'étape</button>' . "\n";
+            }
             $html .= '    <button type="button" id="btn-show-refusal-recap" class="btn-refuse-confirm" aria-haspopup="dialog" aria-expanded="false" aria-controls="refusal-recap"><span aria-hidden="true">❌</span> Confirmer le refus</button>' . "\n";
             $html .= '  </div>' . "\n";
 

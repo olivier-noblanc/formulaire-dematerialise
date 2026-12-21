@@ -46,7 +46,10 @@ final class MailTransactionProbe implements MailInterface
 }
 
 /**
- * B3 — l'envoi SMTP doit avoir lieu APRÈS le commit de la transaction.
+ * B3 — plus aucun envoi SMTP depuis le cœur du workflow : la notification de
+ * lien est persistée dans l'outbox `workflow_notifications` pendant la
+ * transaction, puis émise hors transaction par WorkflowNotificationWorker
+ * (couverture de l'émission : WorkflowNotificationWorkerTest).
  */
 final class WorkflowAdvancerMailTransactionTest extends TestCase
 {
@@ -79,6 +82,8 @@ final class WorkflowAdvancerMailTransactionTest extends TestCase
         if ($pdo->inTransaction()) {
             $pdo->rollBack();
         }
+        $pdo->prepare("DELETE FROM workflow_notifications WHERE submission_id = ?")->execute([$this->submissionId]);
+        $pdo->prepare("DELETE FROM workflow_step_closures WHERE submission_id = ?")->execute([$this->submissionId]);
         $pdo->prepare("DELETE FROM tokens WHERE submission_id = ?")->execute([$this->submissionId]);
         $pdo->prepare("DELETE FROM submissions WHERE id = ?")->execute([$this->submissionId]);
         $pdo->prepare("DELETE FROM step_recipients WHERE step_id = ?")->execute([$this->stepId]);
@@ -94,7 +99,7 @@ final class WorkflowAdvancerMailTransactionTest extends TestCase
         return new MailTransactionProbe($pdo);
     }
 
-    public function testTokenEmailIsSentAfterCommit(): void
+    public function testTokenNotificationIsPersistedInOutboxInsteadOfSentInline(): void
     {
         $settings = new SettingsService(new SettingsRepository($this->db));
         $probe = $this->makeProbe($this->db->getPdo());
@@ -112,10 +117,20 @@ final class WorkflowAdvancerMailTransactionTest extends TestCase
 
         $advancer->advance($this->submissionId);
 
-        self::assertTrue($probe->sendCalled, 'Le lien doit être envoyé.');
         self::assertFalse(
-            $probe->inTransactionAtSend,
-            'B3 : send() ne doit pas être appelé pendant une transaction SQLite (verrou d\'écriture pendant l\'I/O).'
+            $probe->sendCalled,
+            'B3 : advance() ne doit plus déclencher de SMTP — la notification est persistée dans l\'outbox.'
         );
+
+        $pdo = $this->db->getPdo();
+        $stmt = $pdo->prepare('SELECT recipient_email, status, idempotency_key FROM workflow_notifications WHERE submission_id = ?');
+        $stmt->execute([$this->submissionId]);
+        $rows = $stmt->fetchAll(\PDO::FETCH_ASSOC);
+        $stmt = null;
+
+        self::assertCount(1, $rows, 'Le lien de validation doit être persisté dans l\'outbox.');
+        self::assertSame('b3-validator@test.com', $rows[0]['recipient_email']);
+        self::assertSame('pending', $rows[0]['status'], 'La notification attend un passage du worker, hors transaction.');
+        self::assertNotSame('', (string) $rows[0]['idempotency_key'], 'La clé d\'idempotence protège contre un double envoi au rejeu.');
     }
 }

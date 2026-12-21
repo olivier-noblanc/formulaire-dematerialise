@@ -6,7 +6,7 @@ namespace App\Workflow;
 use App\Mail\MailService;
 use App\Repository\WorkflowNotificationRepository;
 
-final class WorkflowNotificationWorker
+final readonly class WorkflowNotificationWorker
 {
     public function __construct(private WorkflowNotificationRepository $repository, private MailService $mail) {}
 
