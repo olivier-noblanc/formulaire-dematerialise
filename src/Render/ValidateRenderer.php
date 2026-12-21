@@ -261,8 +261,19 @@ final class ValidateRenderer
             $html .= '  </div>' . "\n";
 
             // ── Boutons ──
+            // Deux actions coexistent sur une étape multi-destinataires : l'action
+            // individuelle (ma notification) et l'action globale (toute l'étape).
+            // Le libellé, l'info-bulle et la confirmation de l'action individuelle
+            // sont donc explicites ; action, CSRF et logique métier inchangés.
+            $individual_attrs = '';
+            if ($multi_recipient_step) {
+                $individual_title   = 'Valide uniquement votre notification ; les autres destinataires de cette étape resteront à valider et continueront à être notifiés';
+                $individual_confirm = 'Seule votre notification sera validée : les autres destinataires de cette étape resteront à valider et continueront à être notifiés. Confirmer ?';
+                $individual_attrs   = ' data-confirm="' . $htmlService->escape($individual_confirm) . '" title="' . $htmlService->escape($individual_title) . '"';
+            }
+
             $html .= '  <div class="submit-buttons">' . "\n";
-            $html .= '    <button type="submit" name="action" value="' . ValidationAction::Valider->value . '" class="btn-validate"><span aria-hidden="true">✅</span> Valider</button>' . "\n";
+            $html .= '    <button type="submit" name="action" value="' . ValidationAction::Valider->value . '" class="btn-validate"' . $individual_attrs . '><span aria-hidden="true">✅</span> Valider ma notification</button>' . "\n";
             if ($multi_recipient_step) {
                 // Libellé et confirmation explicites : le nom réel de l'étape est
                 // repris (échappé) pour éviter l'ambiguïté de « toute l'étape ».
@@ -278,6 +289,12 @@ final class ValidateRenderer
             }
             $html .= '    <button type="button" id="btn-show-refusal-recap" class="btn-refuse-confirm" aria-haspopup="dialog" aria-expanded="false" aria-controls="refusal-recap"><span aria-hidden="true">❌</span> Confirmer le refus</button>' . "\n";
             $html .= '  </div>' . "\n";
+
+            if ($multi_recipient_step) {
+                // Rend la distinction visible sans ouvrir de dialogue : l'infobulle
+                // seule est insuffisante au clavier et sur écran tactile.
+                $html .= '  <p class="hint">« Valider ma notification » ne clôt que votre propre notification : les autres destinataires restent à valider. L’action globale clôt l’étape pour tous les destinataires et invalide les autres liens.</p>' . "\n";
+            }
 
             // ── Recap refus ──
             $html .= '  <div id="refusal-recap" class="refusal-summary" role="alert" aria-live="assertive" hidden tabindex="-1">' . "\n";
