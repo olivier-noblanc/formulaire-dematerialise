@@ -480,6 +480,41 @@ function _dbm_report_migration_failure(
 }
 
 /**
+ * Charge utile de synthèse d'un run de migration abandonné.
+ *
+ * Complète la ligne détaillée de l'échec : une seule ligne par run, utile pour
+ * savoir sur quelle version de schéma le démarrage s'est arrêté. Elle réutilise
+ * la cause déjà classifiée quand l'échec a été enrichi, au lieu de reclasser le
+ * seul message SQL.
+ *
+ * @return array<string, mixed>
+ */
+function _dbm_run_abort_payload(PDO $pdo, Throwable $error): array
+{
+    $cause = $error instanceof MigrationDiagnosticException ? $error->cause : 'echec_non_classe';
+
+    return [
+        'event' => 'migration_run_aborted',
+        'severity' => 'error',
+        'correlation_id' => _dbm_correlation_id(),
+        'cause' => $cause,
+        'cause_label' => _dbm_cause_label($cause),
+        'version_current' => _dbm_current_schema_version($pdo),
+        'connection' => _dbm_connection_label($pdo),
+        'exception_class' => $error::class,
+        'message' => _dbm_redact($error->getMessage()),
+    ];
+}
+
+/**
+ * Journalise l'abandon d'un run de migration (une ligne `[DBMIG]`).
+ */
+function _dbm_log_run_abort(PDO $pdo, Throwable $error): void
+{
+    error_log(_dbm_payload_line(_dbm_run_abort_payload($pdo, $error)));
+}
+
+/**
  * Construit l'exception enrichie d'un échec de migration (journalisée au
  * passage). Réservée aux échecs où aucune exception SQL ne doit être relancée
  * telle quelle — sinon `_dbm_report_migration_failure()` + `throw $error`

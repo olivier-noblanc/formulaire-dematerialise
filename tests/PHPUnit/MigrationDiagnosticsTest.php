@@ -143,7 +143,7 @@ final class MigrationDiagnosticsTest extends TestCase
         self::assertStringNotContainsString('supersecret', $line);
         self::assertStringNotContainsString('C:\\secret', $line);
         self::assertStringContainsString('<chemin-masque>', $line);
-        self::assertStringContainsString('"cause":"version_deja_enregistree_concurrence"', $line);
+        self::assertStringContainsString('"cause":"insertion_doublee_version_absente"', $line);
         self::assertStringContainsString('"correlation_id":"mig-', $line);
         self::assertStringContainsString('"file":"tests/PHPUnit/MigrationDiagnosticsTest.php"', $line);
         self::assertStringContainsString('"action":', $line);
@@ -200,5 +200,21 @@ final class MigrationDiagnosticsTest extends TestCase
         $second = _dbm_migration_failure($pdo, $this->context(49, 48), $first, 'db_migrate');
 
         self::assertSame($first, $second, 'Le diagnostic initial ne doit pas être ré-emballé.');
+    }
+
+    public function testAbandonDeRunPorteLaCauseEnrichieEtLaVersionAtteinte(): void
+    {
+        $pdo = $this->pdo();
+        $pdo->exec("INSERT INTO schema_version (version, applied_at) VALUES (48, datetime('now'))");
+        $error = new PDOException('SQLSTATE[HY000]: General error: 1 no such column: transition_status');
+        $enriched = _dbm_migration_failure($pdo, $this->context(49, 48), $error, 'execute_migration');
+
+        $payload = _dbm_run_abort_payload($pdo, $enriched);
+
+        self::assertSame('migration_run_aborted', $payload['event']);
+        self::assertSame($enriched->cause, $payload['cause']);
+        self::assertSame($enriched->correlationId, $payload['correlation_id']);
+        self::assertSame(48, $payload['version_current']);
+        self::assertStringStartsWith('[DBMIG] ', _dbm_payload_line($payload));
     }
 }

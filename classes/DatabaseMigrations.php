@@ -180,6 +180,7 @@ function db_migrate(PDO $pdo): void
             $e,
             'db_migrate',
         );
+        _dbm_log_run_abort($pdo, $e);
 
         throw $e;
     }
