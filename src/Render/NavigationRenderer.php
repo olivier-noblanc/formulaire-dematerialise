@@ -215,7 +215,7 @@ final class NavigationRenderer
     public function footer(): string
     {
         $script_nonce = App::security()->getScriptNonce();
-        $db_version = App::db()->getSchemaVersion();
+        $db_version = App::db()->getSchemaVersionForDisplay();
 
         return '</div><!-- /.content -->'
              . '</div><!-- /.main-area -->'
