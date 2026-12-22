@@ -1,5 +1,16 @@
 # Changelog — CircuitDémat
 
+## [10.45.1] — 2026-12-22
+_Résumé : le footer n'affiche plus une sentinelle technique de `schema_version` comme version de la base._
+
+### 🐛 Correctifs
+- **Cause racine** : le footer affichait `DB v900`. `Database::getSchemaVersion()` retournait `SELECT MAX(version) FROM schema_version`, or les gardes de migration bornent leurs lectures à `version < 900` : une ligne `schema_version >= 900` est une **sentinelle technique** (« schéma inconnu / à vérifier »), pas une version applicative réellement appliquée.
+- **Correctif minimal** : `getSchemaVersion()` lit désormais `SELECT MAX(version) FROM schema_version WHERE version < :sentinelle`, avec la borne portée par la constante `Database::SCHEMA_VERSION_SENTINEL = 900` (même seuil que les gardes de migration, documenté). Aucune ligne n'est supprimée en base et la logique de migration est inchangée.
+- **Dégradation neutre conservée** : s'il ne reste aucune version applicative (`< 900`), `getSchemaVersion()` retourne `null` et le footer affiche `DB inconnue`.
+
+### ✅ Tests
+- `tests/PHPUnit/DatabaseTest.php` : `testGetSchemaVersionReadsSchemaVersionTable` aligné sur la borne `< 900` ; nouveaux `testGetSchemaVersionIgnoresTechnicalSentinel` (ligne `900` présente → version réelle < 900, sentinelle nettoyée en `finally`) et `testGetSchemaVersionReturnsNullWhenOnlySentinelRemains` (transaction annulée → `null`).
+
 ## [10.45.0] — 2026-12-22
 _Résumé : le footer affiche la version réelle du schéma de la base à côté de la version applicative._
 

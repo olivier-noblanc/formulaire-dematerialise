@@ -26,6 +26,17 @@ final class Database implements DatabaseInterface
      */
     public const string TRUSTED_SCHEMA_MIN_SQLITE = '3.31.0';
 
+    /**
+     * Seuil des versions *techniques* de `schema_version`.
+     *
+     * Les gardes des migrations bornent systématiquement leur lecture à
+     * `version < 900` : une ligne `schema_version >= 900` est une sentinelle
+     * technique (« schéma inconnu / à vérifier »), pas une version applicative
+     * réellement appliquée. Elle ne doit donc jamais être affichée comme
+     * version du schéma (cf. `getSchemaVersion()`).
+     */
+    public const int SCHEMA_VERSION_SENTINEL = 900;
+
     private ?\PDO $pdo = null;
     private ?\PDO $pdoTest = null;
 
@@ -211,12 +222,17 @@ final class Database implements DatabaseInterface
     }
 
     /**
-     * Version réelle du schéma, lue dans `schema_version` (jamais une constante).
+     * Dernière version *applicative* du schéma, lue dans `schema_version`.
      *
-     * `MAX(version)` est la source de vérité de l'état effectivement appliqué
-     * à la base ouverte (pas la version attendue par le code, cf.
-     * `DBM_LATEST_SCHEMA_VERSION`). Utilisé par le footer pour diagnostiquer
-     * un décalage entre code et base.
+     * `MAX(version)` filtré à `version < SCHEMA_VERSION_SENTINEL` est la source
+     * de vérité de l'état effectivement appliqué à la base ouverte (pas la
+     * version attendue par le code, cf. `DBM_LATEST_SCHEMA_VERSION`). Utilisé
+     * par le footer pour diagnostiquer un décalage entre code et base.
+     *
+     * Les versions techniques (`>= 900`) sont exclues : ce sont des sentinelles
+     * « schéma inconnu », pas une version applicative. S'il ne reste aucune
+     * version applicative, la méthode retourne `null` et le footer affiche
+     * « DB inconnue ».
      *
      * Retourne `null` si la table est absente ou la base illisible : la valeur
      * est purement informative, elle ne doit jamais empêcher l'affichage d'une
@@ -226,7 +242,10 @@ final class Database implements DatabaseInterface
     public function getSchemaVersion(): ?int
     {
         try {
-            $stmt = $this->getPdo()->query('SELECT MAX(version) FROM schema_version');
+            // Même borne que les gardes de migration : `version < 900`.
+            $stmt = $this->getPdo()->query(
+                'SELECT MAX(version) FROM schema_version WHERE version < ' . self::SCHEMA_VERSION_SENTINEL
+            );
         } catch (\Throwable) {
             // @silent-ok: table absente ou base illisible — valeur d'affichage uniquement
             return null;
