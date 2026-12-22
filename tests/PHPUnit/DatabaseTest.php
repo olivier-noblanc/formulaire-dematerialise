@@ -82,6 +82,17 @@ final class DatabaseTest extends TestCase
         self::assertInstanceOf(\App\Contract\DatabaseInterface::class, $this->database);
     }
 
+    public function testGetSchemaVersionReadsSchemaVersionTable(): void
+    {
+        $pdo = $this->database->getPdo();
+        $stmt = $pdo->query('SELECT MAX(version) FROM schema_version');
+        self::assertNotFalse($stmt);
+        $expected = $stmt->fetchColumn();
+        $stmt = null;
+
+        self::assertSame((int) $expected, $this->database->getSchemaVersion());
+    }
+
     public function testDatabaseIsFinal(): void
     {
         $reflection = new \ReflectionClass($this->database);

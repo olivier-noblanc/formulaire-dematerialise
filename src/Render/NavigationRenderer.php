@@ -215,6 +215,7 @@ final class NavigationRenderer
     public function footer(): string
     {
         $script_nonce = App::security()->getScriptNonce();
+        $db_version = App::db()->getSchemaVersion();
 
         return '</div><!-- /.content -->'
              . '</div><!-- /.main-area -->'
@@ -222,6 +223,9 @@ final class NavigationRenderer
              . '<script src="' . App::html()->assetUrl(AssetType::Js, 'persona') . '" nonce="' . $script_nonce . '"></script>'
              . '<footer>'
              . '<a href="index.php?p=changelog" title="Voir le journal des modifications">v' . App::html()->escape(get_latest_version()) . '</a>'
+             . ' · <span title="Version du schéma réellement appliquée à la base">DB '
+             . ($db_version === null ? 'inconnue' : 'v' . $db_version)
+             . '</span>'
              . ' · ' . App::html()->escape(self::getAppName())
              . '</footer>';
     }
