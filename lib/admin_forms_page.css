@@ -182,26 +182,20 @@ body.page-forms .recipient-chip {
     background: #e3f2fd;
     border: 1px solid #90caf9;
     border-radius: 12px;
-    padding: .15rem .6rem;
+    padding: .15rem .45rem .15rem .6rem;
     font-size: .76rem;
     color: #1565c0;
     display: inline-flex;
     align-items: center;
     gap: .3rem;
+    max-width: 100%;
+    min-width: 0;
 }
-body.page-forms .recipient-chip form {
-    display: inline;
-}
-body.page-forms .recipient-chip .chip-invalidate {
-    display: inline-flex;
-    align-items: center;
-    gap: .18rem;
-    color: #b3261e;
-    font-size: .7rem;
-    cursor: pointer;
-}
-body.page-forms .recipient-chip .chip-invalidate input {
-    margin: 0;
+body.page-forms .recipient-chip .recipient-email {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    min-width: 0;
 }
 body.page-forms .inline-check {
     display: flex;
@@ -220,8 +214,13 @@ body.page-forms .recipient-chip .chip-delete {
     color: #c0392b;
     cursor: pointer;
     font-size: .9rem;
-    padding: 0;
+    padding: 0 .05rem;
     line-height: 1;
+    flex-shrink: 0;
+    text-decoration: none;
+}
+body.page-forms .recipient-chip .chip-delete:hover {
+    color: #7f1d1d;
 }
 
 /* ── Field table improvements ────────────────────────── */

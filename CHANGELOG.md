@@ -1,5 +1,16 @@
 # Changelog — CircuitDémat
 
+## [10.46.2] — 2026-12-22
+_Résumé : puce destinataire compacte dans l'admin du formulaire ; le choix d'invalider les liens actifs passe par la page de confirmation existante._
+
+### 🐛 Correctifs
+- **UI des destinataires** (`adminForms_workflowDiagramSection.php`, `lib/admin_forms_page.css`) : la puce redevient compacte (adresse complète ellipsée proprement + croix `×` adjacente). Le `<form>` imbriqué dans un `<span>` (HTML invalide) est supprimé ; structure `div.recipient-chip` avec `span.recipient-email` et lien `×` vers `p=confirm_action`. La case visible `invalidate_active` et son libellé « invalider les liens » sont retirés de la puce.
+- **Confirmation serveur** (`ConfirmActionController`, `ConfirmActionRenderer`, `lib/style_pages.css`) : nouvelle action `delete_recipient` sur la page `confirm_action` ; elle affiche l'adresse concernée, précise l'effet sur les liens actifs (jetons en attente invalidés, notifications annulées) et la conservation des validations déjà effectuées et de l'historique. Une case explicite `invalidate_active` est proposée dans le formulaire de confirmation (POST + CSRF, `action=delete_recipient`, `recipient_id`). Aucun script inline.
+- **Contrat de test** (`tests/test_confirm_action_dispatch.php`) : `delete_recipient` ajouté aux remappings vérifiés (handler `AdminFormsHandlers` → `AdminRecipientHandler`, paramètre `recipient_id` relu côté serveur).
+
+### 🧪 Tests
+- Validation déléguée à la CI (aucun test local) ; `php -l`, `git diff --check` et contrôle des requêtes SQL effectués localement.
+
 ## [10.46.1] — 2026-12-22
 _Résumé : suppression du dernier script inline non noncé (page admin_forms) pour rétablir la conformité CSP script-src._
 

@@ -169,6 +169,13 @@ $KNOWN_ACTION_REMAP = [
         'src/Controller/AdminFormsHandlers.php',
         'src/Controller/AdminRecipientHandler.php',
     ]],
+    // delete_recipient : même dispatch AdminFormsHandlers que remove_owner ;
+    // le handler lit `recipient_id` via postUuid() et reçoit form_id par l'URL POST.
+    'delete_recipient' => ['searchFor' => 'delete_recipient', 'files' => [
+        'src/Controller/AdminFormsController.php',
+        'src/Controller/AdminFormsHandlers.php',
+        'src/Controller/AdminRecipientHandler.php',
+    ]],
 ];
 
 function cad_file_has_handler(string $file, string $searchFor): bool
