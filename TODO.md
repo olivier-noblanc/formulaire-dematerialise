@@ -1,5 +1,11 @@
 # TODO — CircuitDémat
 
+## ✅ v10.46.1 — CSP admin_forms : plus de script inline (2026-12-22)
+| Tâche | Détail |
+|-------|--------|
+| ✅ Fait | `adminForms_workflowDiagramSection.php` : script inline `[data-insert-template]` remplacé par `assets/admin-forms.js` chargé avec nonce CSP (aucun changement de CSP). |
+| ✅ Fait | `NoInlineHtmlRule` : scan des nœuds `InlineHTML` pour couvrir les scripts/handlers inline des templates PHP dans le job CI `phpstan-no-inline`. |
+
 ## ✅ v10.46.0 — acteur réel et option de validation globale (2026-12-22)
 | Tâche | Détail |
 |-------|--------|

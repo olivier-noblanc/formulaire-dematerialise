@@ -1,5 +1,12 @@
 # Changelog — CircuitDémat
 
+## [10.46.1] — 2026-12-22
+_Résumé : suppression du dernier script inline non noncé (page admin_forms) pour rétablir la conformité CSP script-src._
+
+### 🐛 Correctifs
+- **admin_forms — script inline bloqué par CSP** : le gestionnaire `[data-insert-template]` de `src/Render/templates/adminForms_workflowDiagramSection.php` était injecté dans un `<script>` inline sans nonce, d'où la violation `script-src` (bouton « Propriétaire » inopérant). Déplacé dans `assets/admin-forms.js`, chargé via `assets.php?type=js&file=admin-forms` avec le nonce de la requête (`App::security()->getScriptNonce()`). CSP inchangée (pas d'`unsafe-inline`).
+- **NoInlineHtmlRule** : la règle inspecte désormais aussi les nœuds `InlineHTML` (HTML brut des templates PHP), qui échappaient à l'analyse AST des littéraux. Le job CI `phpstan-no-inline` couvre ainsi ce type de régression.
+
 ## [10.46.0] — 2026-12-22
 _Résumé : traçabilité de l'acteur validateur réel (schéma v51 fail-fast) et validation globale d'étape devenue option par formulaire, désactivée par défaut (schéma v52)._
 
