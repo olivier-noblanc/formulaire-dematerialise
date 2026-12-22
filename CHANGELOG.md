@@ -1,5 +1,31 @@
 # Changelog — CircuitDémat
 
+## [10.43.0] — 2026-12-22
+_Résumé : traçabilité de l'acteur validateur réel (schéma v51 fail-fast) et validation globale d'étape devenue option par formulaire, désactivée par défaut (schéma v52)._
+
+### ✨ Fonctionnalités
+- **Acteur réel des validations** : `tokens.done_by` (personne authentifiée) est désormais distinct de `tokens.email` (boîte destinataire). Écrit dans le même `UPDATE` CAS que `done_at`/`action` (`TokenWriteQueriesTrait::markDoneByTokenValue()`) ; sans identité, statut `actor_required` et aucune écriture. `ValidateController` calcule l'acteur une seule fois via `AuthService::getActorContext()`.
+- **Validation globale d'étape** : `workflow_step_closures.actor` est obligatoire (NOT NULL, non vide) ; l'entrée `data.validations` de portée `global` porte `done_by`, `step_id` et `step_label`.
+- **Données validateur** : `submission_validator_data.filled_by_user` (NOT NULL) sépare la personne de `filled_by_email` (boîte) ; `saveValidatorData()` refuse une valeur vide.
+- **Historique et vues** : fusion des validations individuelles et globales via `ValidationHistoryPresenter` ; ligne « Traité par » uniquement si acteur connu et différent de la boîte ; étape validée globalement reconnue comme validée malgré des tokens invalidés (`wf-check`, statut « Mes demandes », tooltips `sub-tip-meta`).
+- **Badges du tableau de bord** (`DashboardTableRenderer`) : chaque badge distingue « Destinée à : <boîte> » et « Validée par : <acteur> » ; étape globalement validée = un seul badge `token-ok` avec l'acteur de clôture ; acteur absent → « Validateur non renseigné », jamais l'email du token.
+- **Option PER-FORM `forms.allow_global_step_validation`** (v52) : INTEGER NOT NULL DEFAULT 0, CHECK (0/1). Case explicite dans l'admin du formulaire (CSRF, audit `form_update`), export/import JSON, bouton « Valider pour toute l'étape » affiché seulement si option activée **et** étape multi-destinataires. `validateStepGlobally()` refuse déterministiquement (`global_disabled`) sinon, même sur appel manuel.
+
+### 🗄️ Schéma / migration
+- **v51** : reconstruction SQLite de `tokens`, `submission_validator_data` et `workflow_step_closures` (contraintes `CHECK` impossibles par `ALTER`), index partiels recréés, `PRAGMA foreign_key_check`. Backfill **uniquement** depuis `submissions.data.validations[].done_by`, `audit_log` (`token_regenerate`) et `workflow_step_closures.actor` ; **jamais** `tokens.email`/`filled_by_email`. En cas d'acteur legacy introuvable ou ambigu : `error_log` détaillé avant exception (corrélation, `schema_version`, table, identifiants, action, date, sources, blockers, interdiction du repli boîte), aucune ligne modifiée, `schema_version` inchangé.
+- **v52** : `forms.allow_global_step_validation` par `ALTER TABLE ADD COLUMN` (idempotent) ; tous les formulaires existants et nouveaux restent à `0`.
+
+### 🐛 Correctifs
+- **Aucune fuite de token** : le détail d'audit `validation_data_append_failed` journalise `token_id`, plus la valeur brute du token.
+- **Plus de repli boîte→personne** dans les statuts « Validée par / Refusé par » de « Mes demandes » : libellé neutre si l'acteur est absent.
+
+### 🧪 Tests
+- `MigrationV51ValidatorActorTest`, `MigrationV52FormGlobalStepOptionTest`, `GlobalStepValidationOptionTest`, `ValidateRendererGlobalOptionTest`, `DashboardTokenBadgeActorTest`, `ValidationHistoryActorRendererTest` ; fixtures `CssCoverageTest` et `ValidateStepGloballyTest` alignées (option activée explicitement). Validation déléguée à la CI.
+
+### ⚠️ Limites connues
+- Lots B/C/D non traités : sémantique globale de `done_at` (délégation/régénération), statistiques par personne et export RGPD complet, rattrapage de l'onglet « Mes validations → Traitées ».
+- Aucun backfill permissif : une base legacy sans source fiable doit être corrigée manuellement puis la migration rejouée.
+
 ## [10.42.64] — 2026-11-30
 _Résumé : les cases à cocher sont représentées par des symboles lisibles dans la fiche de consultation._
 
