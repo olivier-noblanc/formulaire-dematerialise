@@ -113,4 +113,55 @@ final class DashboardTokenBadgeActorTest extends TestCase
         self::assertStringNotContainsString('Validateur non renseigné', $html);
         self::assertStringNotContainsString('tok-secret-a-ne-pas-afficher', $html);
     }
+
+    public function testPendingBadgeExposesCssTooltipTimelineAndNeverTokenSecret(): void
+    {
+        $token = $this->token('t1', 's1', 'Validation ESIC', 'boite@example.org', null, null);
+        $token['relance_count'] = 2;
+        $token['relance_at'] = '2026-12-21 08:00:00';
+        $token['expires_at'] = '2026-12-25 23:59:59';
+
+        $html = $this->html($this->row(), [$token]);
+
+        self::assertStringContainsString('token-badge', $html);
+        self::assertStringContainsString('token-wait', $html);
+        self::assertStringContainsString('has-tip', $html);
+        self::assertStringContainsString('tabindex="0"', $html);
+        self::assertStringContainsString('sub-tip', $html);
+        self::assertStringContainsString('sub-tip-who">Destinée à :', $html);
+        self::assertStringContainsString('sub-tip-meta">Notification envoyée le', $html);
+        self::assertStringContainsString('sub-tip-meta">Lien valable jusqu', $html);
+        self::assertStringContainsString('sub-tip-meta">2 rappels envoyés', $html);
+        self::assertStringContainsString('sub-tip-meta">Dernière relance le', $html);
+        self::assertStringNotContainsString('Validateur non renseigné', $html);
+        self::assertStringNotContainsString('tok-secret-a-ne-pas-afficher', $html);
+    }
+
+    public function testProcessedBadgeTooltipFallsBackToUnknownValidator(): void
+    {
+        $html = $this->html($this->row(), [
+            $this->token('t1', 's1', 'Validation ESIC', 'boite@example.org', '2026-12-21 10:00:00', null),
+        ]);
+
+        self::assertStringContainsString('sub-tip-meta">Réponse le', $html);
+        self::assertStringContainsString('sub-tip-meta">Validée par : Validateur non renseigné', $html);
+        self::assertStringNotContainsString('tok-secret-a-ne-pas-afficher', $html);
+    }
+
+    public function testGlobalClosureBadgeExposesTooltipWithClosureActor(): void
+    {
+        $data = json_encode(['prenom' => 'Jean', 'nom' => 'Dupont', 'validations' => [
+            ['action' => 'valider_etape', 'scope' => 'global', 'step_id' => 's2', 'step_label' => 'Validation ESIC', 'done_by' => 'bob@example.org', 'date' => '2026-12-21 11:00:00'],
+        ]], JSON_THROW_ON_ERROR);
+
+        $html = (new DashboardTableRenderer())->table([$this->row($data)], ['sub-1' => []]);
+
+        self::assertStringContainsString('token-ok', $html);
+        self::assertStringContainsString('has-tip', $html);
+        self::assertStringContainsString('tabindex="0"', $html);
+        self::assertStringContainsString('sub-tip-meta">Validation globale le', $html);
+        self::assertStringContainsString('sub-tip-meta">Validée par : ', $html);
+        self::assertStringContainsString('bob', $html);
+        self::assertStringNotContainsString('Validateur non renseigné', $html);
+    }
 }
