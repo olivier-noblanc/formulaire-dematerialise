@@ -93,9 +93,12 @@ final class TokenInvalidatedDisplayTest extends TestCase
     ): string {
         $pdo = $this->db->getPdo();
         $id = generate_uuid();
+        // v51 : tout token traité porte une action et un acteur.
+        $doneAction = $doneAt !== null ? 'valider' : null;
+        $doneBy = $doneAt !== null ? 'fixture@test.invalid' : null;
         $pdo->prepare(
-            "INSERT INTO tokens (id, submission_id, step_id, email, token, sent_at, done_at, invalidated_at, expires_at)
-             VALUES (?, ?, ?, ?, ?, datetime('now'), ?, ?, ?)"
+            "INSERT INTO tokens (id, submission_id, step_id, email, token, sent_at, done_at, action, done_by, invalidated_at, expires_at)
+             VALUES (?, ?, ?, ?, ?, datetime('now'), ?, ?, ?, ?, ?)"
         )->execute([
             $id,
             $this->submissionId,
@@ -103,6 +106,8 @@ final class TokenInvalidatedDisplayTest extends TestCase
             $email ?? 'validator_' . uniqid() . '@test.com',
             generate_token(),
             $doneAt,
+            $doneAction,
+            $doneBy,
             $invalidatedAt,
             gmdate('Y-m-d H:i:s', strtotime('+30 days')),
         ]);

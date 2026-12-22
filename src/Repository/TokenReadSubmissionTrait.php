@@ -46,13 +46,16 @@ trait TokenReadSubmissionTrait
      * token RGPD porte invalidated_at seul (faux "pending") : aucun des deux
      * ne doit être affiché comme validé ou en attente.
      *
-     * @return array<int, array{id: string, submission_id: string, step_id: string, email: string, token: string, sent_at: string|null, done_at: string|null, relance_at: string|null, expires_at: string|null, relance_count: int, step_label: string, ordre: int}>
+     * `done_by` (v51) est l'acteur authentifié ayant traité le token : les vues
+     * l'affichent séparément du destinataire `email` (boîte fonctionnelle).
+     *
+     * @return array<int, array{id: string, submission_id: string, step_id: string, email: string, token: string, sent_at: string|null, done_at: string|null, done_by: string|null, relance_at: string|null, expires_at: string|null, relance_count: int, step_label: string, ordre: int}>
      */
     public function findDetailedWithStepsBySubmission(string $submissionId): array
     {
-        /** @var array<int, array{id: string, submission_id: string, step_id: string, email: string, token: string, sent_at: string|null, done_at: string|null, relance_at: string|null, expires_at: string|null, relance_count: int, step_label: string, ordre: int}> $result */
+        /** @var array<int, array{id: string, submission_id: string, step_id: string, email: string, token: string, sent_at: string|null, done_at: string|null, done_by: string|null, relance_at: string|null, expires_at: string|null, relance_count: int, step_label: string, ordre: int}> $result */
         $result = $this->fetchAll(
-            'SELECT t.id, t.submission_id, t.step_id, t.email, t.token, t.sent_at, t.done_at, t.relance_at, t.expires_at, t.relance_count, st.label as step_label, st.ordre
+            'SELECT t.id, t.submission_id, t.step_id, t.email, t.token, t.sent_at, t.done_at, t.done_by, t.relance_at, t.expires_at, t.relance_count, st.label as step_label, st.ordre
              FROM tokens t
              JOIN steps st ON st.id = t.step_id
              WHERE t.submission_id = ? AND t.invalidated_at IS NULL
@@ -71,7 +74,7 @@ trait TokenReadSubmissionTrait
      * (RGPD) ne doit pas les compter comme en attente.
      *
      * @param array<int, string> $submissionIds
-     * @return array<string, list<array{submission_id: string, id: string, token: string, relance_count: int, expires_at: string|null, relance_at: string|null, email: string, done_at: string|null, sent_at: string|null, step_id: string, label: string, step_label: string, ordre: int}>>
+     * @return array<string, list<array{submission_id: string, id: string, token: string, relance_count: int, expires_at: string|null, relance_at: string|null, email: string, done_at: string|null, done_by: string|null, sent_at: string|null, step_id: string, label: string, step_label: string, ordre: int}>>
      */
     public function findBySubmissionIds(array $submissionIds): array
     {
@@ -79,10 +82,10 @@ trait TokenReadSubmissionTrait
             return [];
         }
         $placeholders = implode(',', array_fill(0, count($submissionIds), '?'));
-        /** @var list<array{submission_id: string, id: string, token: string, relance_count: int, expires_at: string|null, relance_at: string|null, email: string, done_at: string|null, sent_at: string|null, step_id: string, label: string, step_label: string, ordre: int}> $rows */
+        /** @var list<array{submission_id: string, id: string, token: string, relance_count: int, expires_at: string|null, relance_at: string|null, email: string, done_at: string|null, done_by: string|null, sent_at: string|null, step_id: string, label: string, step_label: string, ordre: int}> $rows */
         $rows = $this->fetchAll(
             "SELECT t.submission_id, t.id, t.token, t.relance_count, t.expires_at,
-                    t.relance_at, t.email, t.done_at, t.sent_at, t.step_id,
+                    t.relance_at, t.email, t.done_at, t.done_by, t.sent_at, t.step_id,
                     st.label, st.label as step_label, st.ordre
              FROM tokens t
              JOIN steps st ON st.id = t.step_id
@@ -207,22 +210,30 @@ trait TokenReadSubmissionTrait
         return (int) ($row['count'] ?? 0);
     }
 
-    /** @return array{token_id: string, submission_id: string, step_id: string, email: string, done_at: string|null, invalidated_at: string|null, expires_at: string|null, closed_at: string|null, submission_status: string, step_active: int, step_recipient_count: int, closure_exists: int}|null */
+    /** @return array{token_id: string, submission_id: string, step_id: string, step_label: string, email: string, done_at: string|null, invalidated_at: string|null, expires_at: string|null, closed_at: string|null, submission_status: string, step_active: int, step_recipient_count: int, closure_exists: int, allow_global_step_validation: int}|null */
     public function findGlobalValidationContext(string $token): ?array
     {
-        /** @var array{token_id: string, submission_id: string, step_id: string, email: string, done_at: string|null, invalidated_at: string|null, expires_at: string|null, closed_at: string|null, submission_status: string, step_active: int, step_recipient_count: int, closure_exists: int}|null $result */
+        /** @var array{token_id: string, submission_id: string, step_id: string, step_label: string, email: string, done_at: string|null, invalidated_at: string|null, expires_at: string|null, closed_at: string|null, submission_status: string, step_active: int, step_recipient_count: int, closure_exists: int, allow_global_step_validation: int}|null $result */
         $result = $this->fetchOne(
-            'SELECT t.id AS token_id, t.submission_id, t.step_id, t.email, t.done_at, t.invalidated_at, t.expires_at, s.closed_at, s.status AS submission_status, st.actif AS step_active,
+            'SELECT t.id AS token_id, t.submission_id, t.step_id, st.label AS step_label, t.email, t.done_at, t.invalidated_at, t.expires_at, s.closed_at, s.status AS submission_status, st.actif AS step_active,
+                    f.allow_global_step_validation,
                     (SELECT COUNT(DISTINCT sr.email) FROM step_recipients sr WHERE sr.step_id = t.step_id) AS step_recipient_count,
                     EXISTS (SELECT 1 FROM workflow_step_closures c WHERE c.submission_id = t.submission_id AND c.step_id = t.step_id) AS closure_exists
-             FROM tokens t JOIN submissions s ON s.id = t.submission_id JOIN steps st ON st.id = t.step_id WHERE t.token = ?',
+             FROM tokens t
+             JOIN submissions s ON s.id = t.submission_id
+             JOIN forms f ON f.id = s.form_id
+             JOIN steps st ON st.id = t.step_id
+             WHERE t.token = ?',
             [$token]
         );
         return $result;
     }
 
-    public function insertGlobalClosure(string $id, string $submissionId, string $stepId, string $tokenId, ?string $actor, string $closedAt): int
+    public function insertGlobalClosure(string $id, string $submissionId, string $stepId, string $tokenId, string $actor, string $closedAt): int
     {
+        if (trim($actor) === '') {
+            throw new \InvalidArgumentException('workflow_step_closures.actor est obligatoire.');
+        }
         $stmt = $this->pdo()->prepare('INSERT INTO workflow_step_closures (id, submission_id, step_id, token_id, actor, closed_at) SELECT ?,?,?,?,?,? WHERE NOT EXISTS (SELECT 1 FROM workflow_step_closures WHERE submission_id = ? AND step_id = ?)');
         $stmt->execute([$id, $submissionId, $stepId, $tokenId, $actor, $closedAt, $submissionId, $stepId]);
         return $stmt->rowCount();
@@ -240,6 +251,39 @@ trait TokenReadSubmissionTrait
     {
         /** @var list<array{step_id: string}> $result */
         $result = $this->fetchAll('SELECT step_id FROM workflow_step_closures WHERE submission_id = ?', [$submissionId]);
+        return $result;
+    }
+
+    /**
+     * Clôtures globales d'étape groupées par soumission, indexées par step_id.
+     *
+     * Une étape validée globalement n'a plus de token actif (invalidés avec
+     * done_at NULL) : ce verrou est la seule source qui permet aux vues de
+     * conserver l'état « validée » et l'acteur réel.
+     *
+     * @param array<int, string> $submissionIds
+     * @return array<string, array<string, array{actor: string|null, closed_at: string}>>
+     */
+    public function findStepClosuresBySubmissionIds(array $submissionIds): array
+    {
+        if ($submissionIds === []) {
+            return [];
+        }
+        $placeholders = implode(',', array_fill(0, count($submissionIds), '?'));
+        /** @var list<array{submission_id: string, step_id: string, actor: string|null, closed_at: string}> $rows */
+        $rows = $this->fetchAll(
+            "SELECT submission_id, step_id, actor, closed_at
+             FROM workflow_step_closures
+             WHERE submission_id IN ($placeholders)",
+            $submissionIds
+        );
+        $result = [];
+        foreach ($rows as $row) {
+            $result[$row['submission_id']][$row['step_id']] = [
+                'actor'     => $row['actor'],
+                'closed_at' => $row['closed_at'],
+            ];
+        }
         return $result;
     }
 }

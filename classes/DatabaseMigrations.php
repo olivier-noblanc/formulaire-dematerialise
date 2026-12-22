@@ -16,6 +16,9 @@ declare(strict_types=1);
  *   - v48.php               : unicité de form_fields.field_name par formulaire
  *   - v49_global_step_closure.php      : verrou d'étape (validation globale)
  *   - v50_workflow_notifications.php   : outbox transactionnelle des envois
+ *   - v51_validator_actor_traceability.php : acteur réel (tokens.done_by,
+ *                             submission_validator_data.filled_by_user)
+ *   - v52_form_global_step_option.php : option PER-FORM de validation globale
  *
  * Les versions v1 à v41 sont squashées dans la baseline 42.
  *
@@ -28,7 +31,7 @@ declare(strict_types=1);
  * Source unique de vérité : une nouvelle migration incrémente cette constante.
  * Les tests assertent cette constante au lieu de recopier un numéro en dur.
  */
-const DBM_LATEST_SCHEMA_VERSION = 50;
+const DBM_LATEST_SCHEMA_VERSION = 52;
 
 // ── Chargement des modules de migration ──
 require_once __DIR__ . '/migrations/schema_initial.php';
@@ -40,6 +43,8 @@ require_once __DIR__ . '/migrations/v47.php';
 require_once __DIR__ . '/migrations/v48.php';
 require_once __DIR__ . '/migrations/v49_global_step_closure.php';
 require_once __DIR__ . '/migrations/v50_workflow_notifications.php';
+require_once __DIR__ . '/migrations/v51_validator_actor_traceability.php';
+require_once __DIR__ . '/migrations/v52_form_global_step_option.php';
 
 // ── Helper query (utilisé par toutes les migrations) ──
 
@@ -82,7 +87,7 @@ function _dbm_apply_required(PDO $pdo, int $current_version, callable $migration
 /**
  * Applique toutes les migrations SQLite dans l'ordre.
  *
- * Étapes : baseline v42 puis migrations v43, v44, v45, v46, v47 et v48.
+ * Étapes : baseline v42 puis migrations v43 à v52.
  *
  * @param PDO $pdo Connexion PDO
  */
@@ -95,5 +100,7 @@ function db_migrate(PDO $pdo): void {
     _dbm_apply_required($pdo, $current_version, 'apply_migration_v47', 47);
     _dbm_apply_required($pdo, $current_version, 'apply_migration_v48', 48);
     $current_version = _dbm_apply_required($pdo, $current_version, 'apply_migration_v49_global_step_closure', 49);
-    _dbm_apply_required($pdo, $current_version, 'apply_migration_v50_workflow_notifications', DBM_LATEST_SCHEMA_VERSION);
+    $current_version = _dbm_apply_required($pdo, $current_version, 'apply_migration_v50_workflow_notifications', 50);
+    $current_version = _dbm_apply_required($pdo, $current_version, 'apply_migration_v51_validator_actor_traceability', 51);
+    _dbm_apply_required($pdo, $current_version, 'apply_migration_v52_form_global_step_option', DBM_LATEST_SCHEMA_VERSION);
 }

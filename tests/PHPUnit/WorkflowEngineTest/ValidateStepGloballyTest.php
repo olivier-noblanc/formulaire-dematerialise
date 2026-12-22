@@ -10,6 +10,7 @@ final class ValidateStepGloballyTest extends Base
     public function testValidBearerGloballyClosesMultiRecipientStepAndInvalidatesEveryToken(): void
     {
         [$formId, $stepId] = $this->createTestForm();
+        $this->allowGlobalStepValidation($formId);
         $this->addRecipient($stepId, 'second-validator@test.com');
         $subId = $this->createTestSubmission($formId);
         [, $token] = $this->createTestToken($subId, $stepId);
@@ -42,6 +43,7 @@ final class ValidateStepGloballyTest extends Base
     public function testInvalidExpiredDoneAndClosedBearersAreRejected(): void
     {
         [$formId, $stepId] = $this->createTestForm();
+        $this->allowGlobalStepValidation($formId);
         $this->addRecipient($stepId, 'second-validator@test.com');
 
         $subId = $this->createTestSubmission($formId);
@@ -67,6 +69,7 @@ final class ValidateStepGloballyTest extends Base
     public function testGlobalValidationIsOnlyAvailableForMultipleRecipientsAndIsIdempotent(): void
     {
         [$formId, $stepId] = $this->createTestForm();
+        $this->allowGlobalStepValidation($formId);
         $subId = $this->createTestSubmission($formId);
         [, $token] = $this->createTestToken($subId, $stepId);
 
@@ -91,6 +94,7 @@ final class ValidateStepGloballyTest extends Base
     public function testGlobalValidationRejectsFreshlyClosedSubmissionWithoutAnyWrite(): void
     {
         [$formId, $stepId] = $this->createTestForm();
+        $this->allowGlobalStepValidation($formId);
         $this->addRecipient($stepId, 'second-validator@test.com');
         $subId = $this->createTestSubmission($formId);
         [, $token] = $this->createTestToken($subId, $stepId);
@@ -125,6 +129,7 @@ final class ValidateStepGloballyTest extends Base
     public function testGlobalValidationPersistsNestedAdvanceNotificationsIdempotentlyAndRollsBack(): void
     {
         [$formId, $stepId] = $this->createTestForm();
+        $this->allowGlobalStepValidation($formId);
         $this->addRecipient($stepId, 'second-validator@test.com');
         $nextStepId = $this->createWorkflowStep($formId, 2, 'Second validation', 'next-validator@test.com');
         $thirdStepId = $this->createWorkflowStep($formId, 3, 'Third validation', 'third-validator@test.com');

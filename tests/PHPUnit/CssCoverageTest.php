@@ -261,7 +261,7 @@ final class CssCoverageTest extends TestCase
         $tokens = [
             'sub1' => [
                 ['submission_id' => 'sub1', 'id' => 't1', 'token' => 'tok', 'relance_count' => 0,
-                 'expires_at' => null, 'email' => 'rh@test.fr', 'done_at' => null,
+                 'expires_at' => null, 'email' => 'rh@test.fr', 'done_at' => null, 'done_by' => null,
                  'sent_at' => '2025-01-01', 'step_id' => 's1', 'label' => 'RH',
                  'step_label' => 'RH', 'ordre' => 1],
             ],

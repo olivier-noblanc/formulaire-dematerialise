@@ -27,8 +27,8 @@ final class MySubmissionsRenderer
      *   form_label: string,
      *   form_slug: string,
      *   deadline_field: string|null,
-     *   workflow_steps: array<int, array{step_id: string, step_label: string, step_status: string, step_detail: string, tokens?: list<array{email?: string, sent_at?: string|null, done_at?: string|null, relance_at?: string|null, expires_at?: string|null, relance_count?: int}>}>,
-     *   tokens?: list<array{email?: string, sent_at?: string|null, done_at?: string|null, relance_at?: string|null, expires_at?: string|null, relance_count?: int}>,
+     *   workflow_steps: array<int, array{step_id: string, step_label: string, step_status: string, step_detail: string, tokens?: list<array{email?: string, done_by?: string|null, sent_at?: string|null, done_at?: string|null, relance_at?: string|null, expires_at?: string|null, relance_count?: int}>}>,
+     *   tokens?: list<array{email?: string, done_by?: string|null, sent_at?: string|null, done_at?: string|null, relance_at?: string|null, expires_at?: string|null, relance_count?: int}>,
      *   progress_pct: int|float,
      *   progress_done: int,
      *   progress_total: int
@@ -112,7 +112,8 @@ final class MySubmissionsRenderer
                 // Il n'affiche que des données réellement présentes côté PHP
                 // (date de la décision issue de validations[], total des
                 // relances issu des tokens). Aucune ligne → aucun tooltip.
-                $statusTip = self::buildStatusTip(self::validationDecisions($data), $status, $submission['tokens'] ?? []);
+                $decisions = self::validationDecisions($data);
+                $statusTip = self::buildStatusTip($decisions, $status, $submission['tokens'] ?? []);
                 if ($statusTip !== '') {
                     $badgeCls .= ' has-tip';
                 }
@@ -192,7 +193,7 @@ final class MySubmissionsRenderer
                     // Tooltip « sablier » : envoi / relances / réponse / expiration
                     // des tokens de l'étape, uniquement s'ils existent. tabindex="0"
                     // rend le contenu atteignable au clavier (survol = focus).
-                    $stepTip = self::buildStepTip($ws['tokens'] ?? []);
+                    $stepTip = self::buildStepTip(self::attachDoneBy($ws['tokens'] ?? [], $decisions));
                     $tipAttrs = $stepTip === '' ? '' : ' tabindex="0"';
                     $tipCls   = $stepTip === '' ? '' : ' has-tip';
                     $tipHtml  = $stepTip === '' ? '' : '<span class="sub-tip">' . $stepTip . '</span>';
@@ -213,35 +214,57 @@ final class MySubmissionsRenderer
                 // Refusal box
                 if ($status === SubmissionStatus::Refuse->value && SubmissionData::has($data, SubmissionField::VALIDATIONS)) {
                     foreach ($data[SubmissionField::VALIDATIONS->value] as $v) {
-                        if ($v['action'] === ValidationAction::Refuser->value) {
-                            $refUser  = App::html()->displayUser($v['email']);
-                            $refStep  = App::html()->escape($v['step_label']);
-                            $html .= "          <div class=\"refusal-box\">\n";
-                            $html .= "            <strong>Refusé par :</strong> {$refUser} ({$refStep})\n";
-                            if ((bool) ($v['commentaire'])) {
-                                $refComment = App::html()->escape($v['commentaire']);
-                                $html .= "            <br><strong>Motif :</strong> {$refComment}\n";
-                            }
-                            $html .= "          </div>\n";
-                            break;
+                        if (!is_array($v) || ($v['action'] ?? null) !== ValidationAction::Refuser->value) {
+                            continue;
                         }
+                        // Acteur réel uniquement : jamais la boîte destinataire (email).
+                        $refActor = ValidationHistoryPresenter::actor($v);
+                        $refUser  = $refActor !== ''
+                            ? App::html()->displayUser($refActor)
+                            : App::html()->escape(ValidationHistoryPresenter::UNKNOWN_VALIDATOR);
+                        $refStep  = App::html()->escape(ValidationHistoryPresenter::stepLabel($v));
+                        $html .= "          <div class=\"refusal-box\">\n";
+                        $html .= "            <strong>Refusé par :</strong> {$refUser} ({$refStep})\n";
+                        if ((bool) ($v['commentaire'] ?? '')) {
+                            $refComment = App::html()->escape((string) $v['commentaire']);
+                            $html .= "            <br><strong>Motif :</strong> {$refComment}\n";
+                        }
+                        $html .= "          </div>\n";
+                        break;
                     }
                 }
-                // Validation box
+                // Validation box — une validation globale d'étape est un
+                // succès à part entière : acteur réel (done_by) affiché, pas
+                // l'email vide d'une entrée sans destinataire.
                 elseif ($status === SubmissionStatus::Valide->value && SubmissionData::has($data, SubmissionField::VALIDATIONS)) {
                     $lastValidator = null;
                     foreach ($data[SubmissionField::VALIDATIONS->value] as $v) {
-                        if ($v['action'] === ValidationAction::Valider->value) {
+                        if (!is_array($v)) {
+                            continue;
+                        }
+                        $action = is_string($v['action'] ?? null) ? $v['action'] : '';
+                        if ($action === ValidationAction::Valider->value || ValidationHistoryPresenter::isGlobal($v)) {
                             $lastValidator = $v;
                         }
                     }
                     $html .= "          <div class=\"validation-box\">\n";
                     if ($lastValidator !== null) {
-                        $valUser  = App::html()->displayUser($lastValidator['email']);
-                        $valStep  = App::html()->escape($lastValidator['step_label']);
-                        $html .= "            <strong>Validée par :</strong> {$valUser} ({$valStep})\n";
-                        if ((bool) ($lastValidator['commentaire'])) {
-                            $valComment = App::html()->escape($lastValidator['commentaire']);
+                        $valStepLabel = ValidationHistoryPresenter::stepLabel($lastValidator);
+                        if ($valStepLabel === '' && ValidationHistoryPresenter::isGlobal($lastValidator)) {
+                            $valStepLabel = ValidationHistoryPresenter::GLOBAL_LABEL;
+                        }
+                        $valStep  = App::html()->escape($valStepLabel);
+                        $valActor = ValidationHistoryPresenter::actor($lastValidator);
+                        $valBy = $valActor !== ''
+                            ? App::html()->displayUser($valActor)
+                            : App::html()->escape(ValidationHistoryPresenter::UNKNOWN_VALIDATOR);
+                        $valDate  = App::html()->formatDateTimeFr(is_string($lastValidator['date'] ?? null) ? $lastValidator['date'] : null);
+                        if ($valDate !== '') {
+                            $html .= "            <strong>Validée le :</strong> {$valDate}\n";
+                        }
+                        $html .= "            <br><strong>Validée par :</strong> {$valBy} ({$valStep})\n";
+                        if ((bool) ($lastValidator['commentaire'] ?? '')) {
+                            $valComment = App::html()->escape((string) $lastValidator['commentaire']);
                             $html .= "            <br><strong>Commentaire :</strong> {$valComment}\n";
                         }
                     } else {
@@ -274,7 +297,7 @@ final class MySubmissionsRenderer
      * puis sont échappées ici. Retourne '' si aucune donnée : le rendu
      * n'ajoute alors ni tooltip ni tabindex.
      *
-     * @param list<array{email?: string, sent_at?: string|null, done_at?: string|null, relance_at?: string|null, expires_at?: string|null, relance_count?: int}> $tokens
+     * @param list<array{email?: string, done_by?: string|null, sent_at?: string|null, done_at?: string|null, relance_at?: string|null, expires_at?: string|null, relance_count?: int}> $tokens
      */
     private static function buildStepTip(array $tokens): string
     {
@@ -298,6 +321,9 @@ final class MySubmissionsRenderer
 
             // Pas de <li> : le tooltip vit dans un <span> (badge) pour le statut,
             // un <ul> y serait invalide — d'où des items en <span>.
+            // sub-tip-who = destinataire de la boîte (jamais remplacé par
+            // l'acteur) ; « Traité par » est ajouté dans les métadonnées par
+            // HtmlService::tokenTimelineLines() quand done_by diffère.
             $items .= '<span class="sub-tip-item"><span class="sub-tip-who">' . $html->displayUser($email) . '</span>' . $meta . '</span>';
         }
 
@@ -317,7 +343,7 @@ final class MySubmissionsRenderer
      * Les entrées non conformes sont écartées plutôt que devinées.
      *
      * @param mixed $data Données JSON de la soumission (décodées, non typées)
-     * @return list<array{action: string, date: string|null, email: string|null, step_label: string|null}>
+     * @return list<array{action: string, date: string|null, email: string|null, step_label: string|null, done_by: string|null, scope: string|null}>
      */
     private static function validationDecisions(mixed $data): array
     {
@@ -338,15 +364,51 @@ final class MySubmissionsRenderer
             $date      = $entry['date'] ?? null;
             $email     = $entry['email'] ?? null;
             $stepLabel = $entry['step_label'] ?? null;
+            $doneBy    = $entry['done_by'] ?? null;
+            $scope     = $entry['scope'] ?? null;
             $decisions[] = [
                 'action'     => is_string($action) ? $action : '',
                 'date'       => is_string($date) ? $date : null,
                 'email'      => is_string($email) ? $email : null,
                 'step_label' => is_string($stepLabel) ? $stepLabel : null,
+                'done_by'    => is_string($doneBy) ? $doneBy : null,
+                'scope'      => is_string($scope) ? $scope : null,
             ];
         }
 
         return $decisions;
+    }
+
+    /**
+     * Ajoute l'acteur réel (`done_by`) aux tokens d'une étape.
+     *
+     * Les requêtes de liste ne sélectionnent pas encore `tokens.done_by` :
+     * l'acteur est retrouvé dans `data.validations` (boîte + étape + date).
+     * Le destinataire de la boîte reste intact — il est affiché séparément
+     * par buildStepTip() (sub-tip-who).
+     *
+     * @param list<array{email?: string, done_by?: string|null, step_label?: string, label?: string, sent_at?: string|null, done_at?: string|null, relance_at?: string|null, expires_at?: string|null, relance_count?: int}> $tokens
+     * @param list<array{action: string, date: string|null, email: string|null, step_label: string|null, done_by: string|null, scope: string|null}> $decisions
+     * @return list<array{email?: string, done_by?: string|null, step_label?: string, label?: string, sent_at?: string|null, done_at?: string|null, relance_at?: string|null, expires_at?: string|null, relance_count?: int}>
+     */
+    private static function attachDoneBy(array $tokens, array $decisions): array
+    {
+        $enriched = [];
+        foreach ($tokens as $token) {
+            if (!is_array($token)) {
+                continue;
+            }
+            $doneBy = $token['done_by'] ?? null;
+            if (!is_string($doneBy) || $doneBy === '') {
+                $actor = ValidationHistoryPresenter::doneByForToken($token, $decisions);
+                if ($actor !== '') {
+                    $token['done_by'] = $actor;
+                }
+            }
+            $enriched[] = $token;
+        }
+
+        return $enriched;
     }
 
     /**
@@ -358,7 +420,7 @@ final class MySubmissionsRenderer
      * affiché — si ces données manquent, la fonction retourne '' et le badge
      * reste un badge simple.
      *
-     * @param list<array{action: string, date: string|null, email: string|null, step_label: string|null}> $decisions Décisions normalisées par validationDecisions()
+     * @param list<array{action: string, date: string|null, email: string|null, step_label: string|null, done_by: string|null, scope: string|null}> $decisions Décisions normalisées par validationDecisions()
      * @param list<array{email?: string, sent_at?: string|null, done_at?: string|null, relance_at?: string|null, expires_at?: string|null, relance_count?: int}> $tokens
      */
     private static function buildStatusTip(array $decisions, string $status, array $tokens): string
@@ -376,9 +438,14 @@ final class MySubmissionsRenderer
         if ($wantedAction !== '') {
             // Dernière décision correspondante : même règle qu'avant la
             // normalisation (le JSON ne garantit pas l'ordre des étapes).
+            // Une validation globale d'étape est un succès pour le statut
+            // « validé » : elle est reconnue au même titre qu'une validation
+            // individuelle.
             $decision = null;
             foreach ($decisions as $candidate) {
-                if ($candidate['action'] === $wantedAction) {
+                $matches = $candidate['action'] === $wantedAction
+                    || ($wantedAction === ValidationAction::Valider->value && ValidationHistoryPresenter::isGlobal($candidate));
+                if ($matches) {
                     $decision = $candidate;
                 }
             }
@@ -394,12 +461,15 @@ final class MySubmissionsRenderer
                 if ($date !== '') {
                     $line .= ' le ' . $html->escape($date);
                 }
-                $by = $html->displayUser($decision['email'] ?? '');
-                if ($by !== '') {
-                    $line .= ' par ' . $by;
-                }
+                // Acteur réel (done_by) uniquement : la boîte notifiée (email) n'est
+                // jamais promue personne — sans identité, libellé neutre.
+                $actor = $decision['done_by'] ?? '';
+                $by = ($actor !== null && $actor !== '')
+                    ? $html->displayUser($actor)
+                    : $html->escape(ValidationHistoryPresenter::UNKNOWN_VALIDATOR);
+                $line .= ' par ' . $by;
                 $stepLabel = $decision['step_label'] ?? '';
-                if ($stepLabel !== '') {
+                if ($stepLabel !== '' && $stepLabel !== null) {
                     $line .= ' (' . $html->escape($stepLabel) . ')';
                 }
                 $lines .= '<span class="sub-tip-line">' . $line . '</span>';

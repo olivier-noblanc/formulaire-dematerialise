@@ -191,7 +191,7 @@ class HasActiveTest extends Base
             ->execute([$stepId, $formId]);
         $pdo->prepare("INSERT INTO submissions (id, form_id, data, submitted_by, submitted_at, status) VALUES (?, ?, '{}', 'test@test.com', datetime('now'), 'en_cours')")
             ->execute([$subId, $formId]);
-        $pdo->prepare("INSERT INTO tokens (id, submission_id, step_id, email, token, sent_at, done_at, expires_at) VALUES (?, ?, ?, 'done@test.com', ?, datetime('now'), datetime('now'), datetime('now', '+30 days'))")
+        $pdo->prepare("INSERT INTO tokens (id, submission_id, step_id, email, token, sent_at, done_at, action, done_by, expires_at) VALUES (?, ?, ?, 'done@test.com', ?, datetime('now'), datetime('now'), 'valider', 'fixture@test.invalid', datetime('now', '+30 days'))")
             ->execute([$tokenId, $subId, $stepId, $token]);
 
         $count = $this->workflow->hasActiveStepSubmissions($stepId);

@@ -4,7 +4,9 @@ declare(strict_types=1);
 namespace App\Controller;
 
 use App\Core\App;
+use App\Enum\SubmissionField;
 use App\Enum\SubmissionStatus;
+use App\Render\ValidationHistoryPresenter;
 
 /**
  * Contrôleur de la page Détail d'une soumission (submission_view).
@@ -90,10 +92,40 @@ final class SubmissionViewController extends BaseController
         $workflowSteps = App::workflow()->getWorkflowSteps($sub['form_id']);
         $tokens = $this->tokenRepo->findDetailedWithStepsBySubmission($subId);
 
+        $validations = [];
+        $rawValidations = $data[SubmissionField::VALIDATIONS->value] ?? null;
+        if (is_array($rawValidations)) {
+            foreach ($rawValidations as $entry) {
+                if (is_array($entry)) {
+                    $validations[] = $entry;
+                }
+            }
+        }
+
+        // Acteur réel du token : la requête détaillée ne le sélectionne pas
+        // encore, on le retrouve dans data.validations (boîte + étape + date).
+        // Le destinataire de la boîte reste inchangé.
+        foreach ($tokens as $tokenIndex => $tokenRow) {
+            $doneBy = $tokenRow['done_by'] ?? null;
+            if (is_string($doneBy) && $doneBy !== '') {
+                continue;
+            }
+            $actor = ValidationHistoryPresenter::doneByForToken($tokenRow, $validations);
+            if ($actor !== '') {
+                $tokens[$tokenIndex]['done_by'] = $actor;
+            }
+        }
+        unset($tokenRow);
+
         $tokensByStep = [];
         foreach ($tokens as $tk) {
             $tokensByStep[$tk['step_id']][] = $tk;
         }
+
+        // Clôtures globales : source durable (workflow_step_closures), avec
+        // repli data.validations (scope=global) si la ligne manque.
+        $renderedClosures = $this->tokenRepo->findStepClosuresBySubmissionIds([$subId])[$subId] ?? [];
+        $renderedClosures += ValidationHistoryPresenter::closuresFromValidations($validations);
 
         // Build workflow_steps for SubmissionViewRenderer
         $renderedSteps = [];
@@ -104,8 +136,13 @@ final class SubmissionViewController extends BaseController
             foreach ($stepTokens as $tk) {
                 if (!((bool)($tk['done_at']))) { $allDone = false; break; }
             }
-            $stepStatus = $allDone && $hasTokens ? 'validated' : ($hasTokens ? 'current' : 'upcoming');
+            // Une étape validée globalement garde l'état validé même quand
+            // tous ses tokens ont été invalidés (done_at NULL).
+            $stepStatus = isset($renderedClosures[$step['step_id']])
+                ? 'validated'
+                : ($allDone && $hasTokens ? 'validated' : ($hasTokens ? 'current' : 'upcoming'));
             $renderedSteps[] = [
+                'step_id'     => $step['step_id'],
                 'step_status' => $stepStatus,
                 'step_label'  => $step['step_label'],
                 'ordre'       => $step['ordre'],
@@ -134,7 +171,7 @@ final class SubmissionViewController extends BaseController
         }
 
         $renderer = new \App\Render\SubmissionViewRenderer();
-        $workflowHtml = $renderer->renderWorkflowDiagram($renderedSteps, $status);
+        $workflowHtml = $renderer->renderWorkflowDiagram($renderedSteps, $status, $renderedClosures);
 
         $pageCss = $renderer->pageCss();
         ob_start();

@@ -215,7 +215,11 @@ final class FieldServiceTest extends TestCase
             $this->testFieldName,
             'test_value',
             'validator',
-            $this->testStepId
+            $this->testStepId,
+            null,
+            null,
+            null,
+            'fixture@test.invalid'
         );
 
         $data = $this->fields->getValidatorData($this->testSubmissionId);
@@ -237,7 +241,12 @@ final class FieldServiceTest extends TestCase
             $this->testSubmissionId,
             $this->testFieldName,
             'original_value',
-            'validator'
+            'validator',
+            null,
+            null,
+            null,
+            null,
+            'fixture@test.invalid'
         );
 
         // Second save (upsert)
@@ -245,7 +254,12 @@ final class FieldServiceTest extends TestCase
             $this->testSubmissionId,
             $this->testFieldName,
             'updated_value',
-            'validator'
+            'validator',
+            null,
+            null,
+            null,
+            null,
+            'fixture@test.invalid'
         );
 
         $data = $this->fields->getValidatorData($this->testSubmissionId);
@@ -263,7 +277,10 @@ final class FieldServiceTest extends TestCase
             'value_with_label',
             'validator',
             $this->testStepId,
-            'Custom Step Label'
+            'Custom Step Label',
+            null,
+            null,
+            'fixture@test.invalid'
         );
 
         $data = $this->fields->getValidatorData($this->testSubmissionId);
@@ -282,7 +299,10 @@ final class FieldServiceTest extends TestCase
             'value_resolved',
             'validator',
             $this->testStepId,
-            null // stepLabel = null, should resolve from stepId
+            null, // stepLabel = null, should resolve from stepId
+            null,
+            null,
+            'fixture@test.invalid'
         );
 
         $data = $this->fields->getValidatorData($this->testSubmissionId);
@@ -301,7 +321,10 @@ final class FieldServiceTest extends TestCase
             'no_step',
             'validator',
             null,
-            null
+            null,
+            null,
+            null,
+            'fixture@test.invalid'
         );
 
         $data = $this->fields->getValidatorData($this->testSubmissionId);
@@ -323,7 +346,8 @@ final class FieldServiceTest extends TestCase
             $this->testStepId,
             null,
             'validator@test.com',
-            'token-abc-123'
+            'token-abc-123',
+            'validator@test.invalid'
         );
 
         $data = $this->fields->getValidatorData($this->testSubmissionId);
@@ -344,7 +368,12 @@ final class FieldServiceTest extends TestCase
             $this->testSubmissionId,
             $this->testFieldName,
             'to_delete',
-            'validator'
+            'validator',
+            null,
+            null,
+            null,
+            null,
+            'fixture@test.invalid'
         );
 
         // Verify it exists

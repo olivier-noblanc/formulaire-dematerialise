@@ -140,7 +140,7 @@ final class HtmlService implements HtmlInterface
      * déclarées ; `relance_count` tolère le texte comme l'entier (valeur SQLite
      * ou JSON), d'où le cast `(int)` côté appel.
      *
-     * @param array{done_at?: string|null, sent_at?: string|null, expires_at?: string|null, relance_at?: string|null, relance_count?: int|string|null, ...} $token
+     * @param array{done_at?: string|null, done_by?: string|null, email?: string|null, sent_at?: string|null, expires_at?: string|null, relance_at?: string|null, relance_count?: int|string|null, ...} $token
      * @return list<string>
      */
     public function tokenTimelineLines(array $token): array
@@ -163,6 +163,15 @@ final class HtmlService implements HtmlInterface
             }
         }
 
+        // Acteur réel ≠ boîte notifiée : la personne authentifiée est ajoutée
+        // sur une ligne distincte, le destinataire du token reste affiché tel
+        // quel par l'appelant (jamais remplacé par l'acteur).
+        $actor = $this->stringOrNull($token['done_by'] ?? null);
+        $mailbox = $this->stringOrNull($token['email'] ?? null);
+        if ($actor !== null && ($mailbox === null || strcasecmp($actor, $mailbox) !== 0)) {
+            $lines[] = 'Traité par ' . $actor;
+        }
+
         $relanceCount = (int) ($token['relance_count'] ?? 0);
         $relanceLabel = $this->formatRelanceCount($relanceCount);
         if ($relanceLabel !== '') {
@@ -174,6 +183,34 @@ final class HtmlService implements HtmlInterface
                 $lines[] = 'Dernière relance le ' . $lastRelance;
             }
         }
+
+        return $lines;
+    }
+
+    /**
+     * Lignes de suivi d'une validation globale d'étape (clôture durable).
+     *
+     * Même source de texte que tokenTimelineLines() pour le diagramme de
+     * workflow : la date de décision et l'acteur réel (workflow_step_closures)
+     * y figurent séparément. Une étape validée globalement n'a plus de token
+     * actif (tokens invalidés avec done_at NULL) : sans ces lignes, le
+     * diagramme afficherait une étape en attente.
+     *
+     * Chaînes BRUTES (non échappées) : l'appelant échappe selon son contexte.
+     *
+     * @return list<string>
+     */
+    public function globalClosureLines(?string $closedAt, ?string $actor): array
+    {
+        $lines = [];
+
+        $date = $this->formatDateTimeFr($closedAt);
+        $lines[] = $date !== ''
+            ? 'Validation globale le ' . $date
+            : 'Validation globale de l\'étape';
+
+        $actor = $actor !== null ? trim($actor) : '';
+        $lines[] = 'Traité par ' . ($actor !== '' ? $actor : ValidationHistoryPresenter::UNKNOWN_ACTOR);
 
         return $lines;
     }

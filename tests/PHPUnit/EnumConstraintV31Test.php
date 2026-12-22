@@ -82,7 +82,7 @@ final class EnumConstraintV31Test extends TestCase
 
         $this->expectException(\PDOException::class);
         $this->expectExceptionMessage('CHECK constraint failed');
-        $pdo->prepare("INSERT INTO submission_validator_data (id, submission_id, field_name, field_label, field_type, filled_by) VALUES (?, ?, 'f', 'F', 'bad_type', 'validator')")
+        $pdo->prepare("INSERT INTO submission_validator_data (id, submission_id, field_name, field_label, field_type, filled_by, filled_by_user) VALUES (?, ?, 'f', 'F', 'bad_type', 'validator', 'fixture@test.invalid')")
             ->execute([\generate_uuid(), $subId]);
     }
 
@@ -110,7 +110,7 @@ final class EnumConstraintV31Test extends TestCase
 
         $this->expectException(\PDOException::class);
         $this->expectExceptionMessage('CHECK constraint failed');
-        $pdo->prepare("INSERT INTO submission_validator_data (id, submission_id, field_name, field_label, field_type, filled_by) VALUES (?, ?, 'f', 'F', 'text', 'bad_filler')")
+        $pdo->prepare("INSERT INTO submission_validator_data (id, submission_id, field_name, field_label, field_type, filled_by, filled_by_user) VALUES (?, ?, 'f', 'F', 'text', 'bad_filler', 'fixture@test.invalid')")
             ->execute([\generate_uuid(), $subId]);
     }
 
@@ -205,8 +205,8 @@ final class EnumConstraintV31Test extends TestCase
     private function createTestValidatorData(\PDO $pdo, string $submissionId, string $fieldName = 'field_x', string $fieldType = 'text', string $filledBy = 'validator'): string
     {
         $id = \generate_uuid();
-        $pdo->prepare('INSERT INTO submission_validator_data (id, submission_id, field_name, field_label, field_type, filled_by) VALUES (?, ?, ?, ?, ?, ?)')
-            ->execute([$id, $submissionId, $fieldName, 'Label', $fieldType, $filledBy]);
+        $pdo->prepare('INSERT INTO submission_validator_data (id, submission_id, field_name, field_label, field_type, filled_by, filled_by_user) VALUES (?, ?, ?, ?, ?, ?, ?)')
+            ->execute([$id, $submissionId, $fieldName, 'Label', $fieldType, $filledBy, 'fixture@test.invalid']);
         return $id;
     }
 

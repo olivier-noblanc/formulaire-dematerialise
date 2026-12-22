@@ -45,6 +45,9 @@ final class AdminImportExportHandler
                 // l'export perdait la configuration (défauts 48 h / 3 à la relecture)
                 'relance_delai_h' => $form_data['relance_delai_h'] === null ? null : (int) $form_data['relance_delai_h'],
                 'relance_max' => $form_data['relance_max'] === null ? null : (int) $form_data['relance_max'],
+                // Option PER-FORM (v52) : exportée pour un round-trip fidèle,
+                // jamais activée implicitement à l'import.
+                'allow_global_step_validation' => (int) ($form_data['allow_global_step_validation'] ?? 0),
             ],
             'fields' => [],
             'steps' => [],
@@ -245,6 +248,11 @@ final class AdminImportExportHandler
                 // coercion de chaîne/float ici (plus de is_numeric silencieux).
                 'relance_delai_h' => $relance_delai,
                 'relance_max' => $relance_max,
+                // Option PER-FORM (v52) : absente du JSON = 0 (défaut produit),
+                // aucune activation implicite à l'import.
+                'allow_global_step_validation' => array_key_exists('allow_global_step_validation', $form_input)
+                    ? FormJsonValidator::normalizeFlag($form_input['allow_global_step_validation'])
+                    : 0,
             ]);
 
             $fields_input = $data['fields'] ?? null;

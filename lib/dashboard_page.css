@@ -218,6 +218,20 @@ body.page-dashboard .ordre-label {
   margin-right: .25rem;
   font-weight: 700;
 }
+/* Traçabilité acteur (v51/v52) : destinataire de la boîte et personne
+   réellement autrice sont deux lignes distinctes, lisibles sans couleur. */
+body.page-dashboard .token-meta {
+  display: flex;
+  flex-direction: column;
+  gap: .1rem;
+  margin-top: .2rem;
+  font-size: .68rem;
+  font-weight: 500;
+  white-space: normal;
+  line-height: 1.25;
+}
+body.page-dashboard .token-recipient { opacity: .85; }
+body.page-dashboard .token-actor { font-weight: 600; }
 
 /* ITER1-B / Action A — Simplification pour M. Robert (70 ans).
    Tableau passé de --text-sm (13px) à --text-md (14px) pour respecter

@@ -72,7 +72,8 @@ final readonly class ValidatorDataService
         ?string $stepId = null,
         ?string $stepLabel = null,
         ?string $filledByEmail = null,
-        ?string $tokenId = null
+        ?string $tokenId = null,
+        ?string $filledByUser = null
     ): void {
         $this->fieldService->saveValidatorData(
             $submissionId,
@@ -82,7 +83,8 @@ final readonly class ValidatorDataService
             $stepId,
             $stepLabel,
             $filledByEmail,
-            $tokenId
+            $tokenId,
+            $filledByUser
         );
     }
 

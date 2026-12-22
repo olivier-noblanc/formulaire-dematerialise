@@ -1,27 +1,59 @@
 <?php if (is_array($d) && isset($d[\App\Enum\SubmissionField::VALIDATIONS->value]) && is_array($d[\App\Enum\SubmissionField::VALIDATIONS->value])): ?>
       <h3 class="u-mt-0-mb-1">Historique des validations</h3>
   <?php foreach ($d[\App\Enum\SubmissionField::VALIDATIONS->value] as $validation):
-      $step_label = \App\Core\App::html()->escape((string) ($validation['step_label'] ?? ''));
-      $email      = \App\Core\App::html()->escape((string) ($validation['email'] ?? ''));
+      if (!is_array($validation)) {
+          continue;
+      }
+      $is_global  = \App\Render\ValidationHistoryPresenter::isGlobal($validation);
       $action     = (string) ($validation['action'] ?? '');
-      $is_valide  = ($action === \App\Enum\ValidationAction::Valider->value);
-      $color_class = $is_valide ? 'text-success' : 'text-danger';
-      $icon       = $is_valide ? '✅' : '❌';
-      $label      = $is_valide ? 'Validé' : 'Refusé';
+      $is_valide  = $is_global || ($action === \App\Enum\ValidationAction::Valider->value);
+      $is_annule  = $action === \App\Enum\ValidationAction::Annule->value;
+      $color_class = $is_valide ? 'text-success' : ($is_annule ? 'text-annule' : 'text-danger');
+      $icon       = $is_valide ? '✅' : ($is_annule ? '⚠️' : '❌');
+      $label      = $is_global
+          ? 'Étape validée globalement'
+          : ($is_valide ? 'Validé' : ($is_annule ? 'Annulé' : 'Refusé'));
+
+      $step_label_raw = \App\Render\ValidationHistoryPresenter::stepLabel($validation);
+      if ($step_label_raw === '' && $is_global) {
+          $step_label_raw = \App\Render\ValidationHistoryPresenter::GLOBAL_LABEL;
+      }
+      $step_label = \App\Core\App::html()->escape($step_label_raw);
+
+      // Destinataire de la boîte uniquement s'il existe : une validation
+      // globale n'a pas d'email, aucun tiret ni email vide n'est affiché.
+      $email_raw = (string) ($validation['email'] ?? '');
+      $email     = $email_raw !== '' ? \App\Core\App::html()->displayUser($email_raw) : '';
+
+      // Acteur réel (done_by), jamais le destinataire par défaut.
+      $actor = \App\Render\ValidationHistoryPresenter::actor($validation);
+      $actor_html = '';
+      if ($is_global) {
+          $actor_html = $actor !== ''
+              ? \App\Core\App::html()->displayUser($actor)
+              : \App\Core\App::html()->escape(\App\Render\ValidationHistoryPresenter::UNKNOWN_ACTOR);
+      } elseif ($actor !== '' && strcasecmp($actor, $email_raw) !== 0) {
+          $actor_html = \App\Core\App::html()->displayUser($actor);
+      }
+
       $comment    = '';
-      if ((bool) ($validation['commentaire'])) {
+      if ((bool) ($validation['commentaire'] ?? '')) {
           $c = \App\Core\App::html()->escape((string) $validation['commentaire']);
           $comment = "<br><em>Commentaire :</em> {$c}";
       }
       // validations[].date est en UTC (gmdate) — interprétation UTC explicite.
-      $val_date_ts = strtotime(($validation['date'] ?? '') . ' UTC');
-      $date = $val_date_ts !== false ? \App\Core\App::html()->escape(date('d/m/Y à H:i', $val_date_ts)) : '—';
+      $raw_date    = is_string($validation['date'] ?? null) ? (string) $validation['date'] : '';
+      $val_date_ts = $raw_date !== '' ? strtotime($raw_date . ' UTC') : false;
+      $date        = $val_date_ts !== false ? \App\Core\App::html()->escape(date('d/m/Y à H:i', $val_date_ts)) : '—';
       ?>
       <div class="validation-item">
-        <strong><?= $step_label ?></strong> - <?= $email ?> -
+        <strong><?= $step_label ?></strong><?php if ($email !== ''): ?> - <?= $email ?><?php endif ?> -
         <span class="<?= $color_class ?>">
           <span aria-hidden="true"><?= $icon ?></span> <?= $label ?>
         </span>
+        <?php if ($actor_html !== ''): ?>
+        <br><span class="val-done-by"><span aria-hidden="true">👤</span> Traité par : <?= $actor_html ?></span>
+        <?php endif ?>
         <?= $comment ?>
         <br><small><?= $date ?></small>
       </div>

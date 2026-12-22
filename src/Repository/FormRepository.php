@@ -17,12 +17,12 @@ final class FormRepository extends BaseRepository
     use FormFieldsTrait;
     use FormOwnersTrait;
     /**
-     * @return array{id: string, slug: string, label: string, description: string|null, actif: int, created_at: string, deadline_field: string, relance_delai_h: int, relance_max: int}|null
+     * @return array{id: string, slug: string, label: string, description: string|null, actif: int, created_at: string, deadline_field: string, relance_delai_h: int, relance_max: int, allow_global_step_validation: int}|null
      */
     public function findById(string $id): ?array
     {
-        /** @var array{id: string, slug: string, label: string, description: string|null, actif: int, created_at: string, deadline_field: string, relance_delai_h: int, relance_max: int}|null $result */
-        $result = $this->fetchOne('SELECT id, slug, label, description, actif, created_at, deadline_field, relance_delai_h, relance_max FROM forms WHERE id = ?', [$id]);
+        /** @var array{id: string, slug: string, label: string, description: string|null, actif: int, created_at: string, deadline_field: string, relance_delai_h: int, relance_max: int, allow_global_step_validation: int}|null $result */
+        $result = $this->fetchOne('SELECT id, slug, label, description, actif, created_at, deadline_field, relance_delai_h, relance_max, allow_global_step_validation FROM forms WHERE id = ?', [$id]);
         return $result;
     }
 
@@ -87,30 +87,38 @@ final class FormRepository extends BaseRepository
     }
 
     /**
-     * @param array{label: string, slug: string, description?: string|null, actif?: int, deadline_field?: string, relance_delai_h?: int|null, relance_max?: int|null} $data
+     * @param array{label: string, slug: string, description?: string|null, actif?: int, deadline_field?: string, relance_delai_h?: int|null, relance_max?: int|null, allow_global_step_validation?: int} $data
      */
     public function create(array $data): string
     {
         if (array_key_exists('actif', $data) && (!is_int($data['actif']) || !in_array($data['actif'], [0, 1], true))) {
             throw new \InvalidArgumentException('forms.actif must be 0 or 1');
         }
+        if (array_key_exists('allow_global_step_validation', $data)
+            && (!is_int($data['allow_global_step_validation']) || !in_array($data['allow_global_step_validation'], [0, 1], true))) {
+            throw new \InvalidArgumentException('forms.allow_global_step_validation must be 0 or 1');
+        }
         $id = \generate_uuid();
         $this->execute(
-            "INSERT INTO forms (id, label, slug, description, actif, created_at, deadline_field, relance_delai_h, relance_max) VALUES (?, ?, ?, ?, ?, datetime('now'), ?, ?, ?)",
-            [$id, $data['label'], $data['slug'], $data['description'] ?? '', $data['actif'] ?? 1, $data['deadline_field'] ?? '', $data['relance_delai_h'] ?? 48, $data['relance_max'] ?? 3]
+            "INSERT INTO forms (id, label, slug, description, actif, created_at, deadline_field, relance_delai_h, relance_max, allow_global_step_validation) VALUES (?, ?, ?, ?, ?, datetime('now'), ?, ?, ?, ?)",
+            [$id, $data['label'], $data['slug'], $data['description'] ?? '', $data['actif'] ?? 1, $data['deadline_field'] ?? '', $data['relance_delai_h'] ?? 48, $data['relance_max'] ?? 3, $data['allow_global_step_validation'] ?? 0]
         );
         return $id;
     }
 
     /**
-     * @param array{label?: string, slug?: string, description?: string|null, actif?: int, deadline_field?: string, relance_delai_h?: int, relance_max?: int} $data
+     * @param array{label?: string, slug?: string, description?: string|null, actif?: int, deadline_field?: string, relance_delai_h?: int, relance_max?: int, allow_global_step_validation?: int} $data
      */
     public function update(string $id, array $data): bool
     {
         if (array_key_exists('actif', $data) && (!is_int($data['actif']) || !in_array($data['actif'], [0, 1], true))) {
             throw new \InvalidArgumentException('forms.actif must be 0 or 1');
         }
-        $allowed = ['label', 'slug', 'description', 'actif', 'deadline_field', 'relance_delai_h', 'relance_max'];
+        if (array_key_exists('allow_global_step_validation', $data)
+            && (!is_int($data['allow_global_step_validation']) || !in_array($data['allow_global_step_validation'], [0, 1], true))) {
+            throw new \InvalidArgumentException('forms.allow_global_step_validation must be 0 or 1');
+        }
+        $allowed = ['label', 'slug', 'description', 'actif', 'deadline_field', 'relance_delai_h', 'relance_max', 'allow_global_step_validation'];
         $fields = [];
         $params = [];
         foreach ($data as $key => $value) {

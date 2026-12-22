@@ -105,7 +105,7 @@ final class TokenServiceTest extends TestCase
         // Create done token on en_cours submission
         $this->testDoneTokenId = generate_uuid();
         $doneTokenValue = generate_token();
-        $pdo->prepare("INSERT INTO tokens (id, submission_id, step_id, email, token, sent_at, done_at, expires_at) VALUES (?, ?, ?, ?, ?, datetime('now'), datetime('now'), ?)")
+        $pdo->prepare("INSERT INTO tokens (id, submission_id, step_id, email, token, sent_at, done_at, action, done_by, expires_at) VALUES (?, ?, ?, ?, ?, datetime('now'), datetime('now'), 'valider', 'fixture@test.invalid', ?)")
             ->execute([$this->testDoneTokenId, $this->testSubmissionId, $this->testStepId, 'done_' . uniqid() . '@test.com', $doneTokenValue, $expiresAt]);
 
         // Create closed submission

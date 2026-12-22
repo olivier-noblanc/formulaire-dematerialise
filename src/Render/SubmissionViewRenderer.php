@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Render;
 
 use App\Enum\SubmissionField;
+use App\Enum\ValidationAction;
 
 /**
  * Renderer pour la page Détail d'une soumission (submission_view).
@@ -58,13 +59,20 @@ final class SubmissionViewRenderer
     /**
      * Diagramme du circuit de validation (workflow).
      *
-     * @param list<array{step_status: string, step_label: string, ordre: int, tokens?: list<array>}> $steps
+     * `$stepClosures` porte les clôtures globales (workflow_step_closures)
+     * indexées par step_id : une étape validée globalement doit rester
+     * affichée « validée » avec wf-check même quand tous ses tokens ont été
+     * invalidés (done_at NULL).
+     *
+     * @param list<array{step_id?: string, step_status: string, step_label: string, ordre: int, tokens?: list<array>}> $steps
+     * @param array<string, array{actor: string|null, closed_at: string}> $stepClosures
      */
-    public function renderWorkflowDiagram(array $steps, string $status): string
+    public function renderWorkflowDiagram(array $steps, string $status, array $stepClosures = []): string
     {
         return $this->loadTemplate('renderWorkflowDiagram.php', [
             'workflow_steps' => $steps,
             'status'         => $status,
+            'step_closures'  => $stepClosures,
         ]);
     }
 
@@ -110,7 +118,7 @@ final class SubmissionViewRenderer
     /**
      * Historique des validations.
      *
-     * @param array{validations?: list<array{action?: string, step_label?: string, email?: string, date?: string, done_by?: string, commentaire?: string}>} $sub
+     * @param array{validations?: list<array{action?: string, scope?: string, step_id?: string, step_label?: string, email?: string, date?: string, done_by?: string, commentaire?: string}>} $sub
      */
     public function renderValidationHistory(array $sub): string
     {
@@ -188,8 +196,14 @@ final class SubmissionViewRenderer
             $ctx->status_cls,
         );
 
-        // Workflow diagram
-        $html .= $this->renderWorkflowDiagram($ctx->workflow_steps, $ctx->status);
+        // Workflow diagram — les clôtures globales sont déduites des
+        // validations persistées (repli quand la table n'est pas disponible).
+        $validations = $this->validationEntries($ctx->data);
+        $html .= $this->renderWorkflowDiagram(
+            $ctx->workflow_steps,
+            $ctx->status,
+            ValidationHistoryPresenter::closuresFromValidations($validations),
+        );
 
         // Progress
         $html .= $this->renderProgress($ctx->progress_pct, $ctx->done_steps, $ctx->total_steps);
@@ -214,8 +228,11 @@ final class SubmissionViewRenderer
         // Delegations
         $html .= $this->renderDelegations($ctx->delegations);
 
-        // Validation history
-        $html .= $this->renderValidationHistory([SubmissionField::VALIDATIONS->value => $this->buildValidationHistory($ctx->all_tokens)]);
+        // Validation history — tokens individuels + validations globales
+        // d'étape (scope=global), sans jamais confondre boîte et acteur.
+        $html .= $this->renderValidationHistory([
+            SubmissionField::VALIDATIONS->value => $this->buildValidationHistory($ctx->all_tokens, $validations, $ctx->workflow_steps),
+        ]);
 
         // Remind history
         $html .= $this->renderRemindHistory($ctx->submission_reminds);
@@ -229,11 +246,37 @@ final class SubmissionViewRenderer
     // ── Private helpers ──────────────────────────────────────────
 
     /**
+     * Historique fusionné : validations individuelles (tokens) puis
+     * validations globales d'étape (`data.validations`, scope=global).
+     *
+     * Une validation globale n'a ni token destinataire ni email : elle est
+     * affichée avec son libellé d'étape et l'acteur réel (`done_by`), jamais
+     * avec une boîte vide ni un token_id. Les tokens invalidés (délégation,
+     * régénération, RGPD) restent exclus : leur done_at est technique.
+     *
      * @param list<array> $allTokens
-     * @return list<array{action: string, step_label: string, email: string, date: string, done_by?: string, commentaire?: string}>
+     * @param list<array<mixed>> $validations
+     * @param list<array{step_id?: string, step_label?: string, ...}> $steps
+     * @return list<array{action: string, step_label: string, email: string, date: string, done_by?: string, commentaire?: string, scope?: string}>
      */
-    private function buildValidationHistory(array $allTokens): array
+    private function buildValidationHistory(array $allTokens, array $validations = [], array $steps = []): array
     {
+        $stepLabels = [];
+        foreach ($steps as $step) {
+            $stepId    = $step['step_id'] ?? null;
+            $stepLabel = $step['step_label'] ?? null;
+            if (is_string($stepId) && $stepId !== '' && is_string($stepLabel) && $stepLabel !== '') {
+                $stepLabels[$stepId] = $stepLabel;
+            }
+        }
+        foreach ($allTokens as $tk) {
+            $stepId    = $tk['step_id'] ?? null;
+            $stepLabel = $tk['step_label'] ?? null;
+            if (is_string($stepId) && $stepId !== '' && is_string($stepLabel) && $stepLabel !== '' && !isset($stepLabels[$stepId])) {
+                $stepLabels[$stepId] = $stepLabel;
+            }
+        }
+
         $history = [];
         foreach ($allTokens as $tk) {
             // FIX-B (2026-09-03) : un token invalidé (délégation, régénération,
@@ -244,22 +287,89 @@ final class SubmissionViewRenderer
             if (($tk['invalidated_at'] ?? null) !== null) {
                 continue;
             }
-            if ((bool) ($tk['done_at'])) {
-                $entry = [
-                    'action'     => (string) ($tk['action'] ?? 'valider'),
-                    'step_label' => (string) ($tk['step_label'] ?? ''),
-                    'email'      => (string) ($tk['email'] ?? ''),
-                    'date'       => (string) ($tk['done_at'] ?? ''),
-                ];
-                // filled_by n'est pas toujours présent (la requête source
-                // findDetailedWithStepsBySubmission ne le sélectionne pas).
-                if ((bool) ($tk['filled_by'] ?? null)) {
-                    $entry['done_by'] = (string) $tk['filled_by'];
+            if (!(bool) ($tk['done_at'] ?? false)) {
+                continue;
+            }
+
+            $entry = [
+                'action'     => (string) ($tk['action'] ?? ValidationAction::Valider->value),
+                'step_label' => (string) ($tk['step_label'] ?? ''),
+                'email'      => (string) ($tk['email'] ?? ''),
+                'date'       => (string) ($tk['done_at'] ?? ''),
+            ];
+
+            // La colonne dédiée (tokens.done_by) prime ; filled_by est
+            // l'ancien nom, absent de findDetailedWithStepsBySubmission.
+            // Dernier repli : l'entrée JSON individuelle correspondante, qui
+            // porte déjà done_by (boîte + étape + date identiques).
+            $doneBy = '';
+            foreach (['done_by', 'filled_by'] as $key) {
+                $value = $tk[$key] ?? null;
+                if (is_string($value) && $value !== '') {
+                    $doneBy = $value;
+                    break;
                 }
-                $history[] = $entry;
+            }
+            if ($doneBy === '') {
+                $doneBy = ValidationHistoryPresenter::doneByForToken($tk, $validations);
+            }
+            if ($doneBy !== '') {
+                $entry['done_by'] = $doneBy;
+            }
+            $history[] = $entry;
+        }
+
+        // Validations globales d'étape : jamais fusionnées avec une ligne de
+        // token, jamais affichées comme un refus.
+        foreach ($validations as $validation) {
+            if (!ValidationHistoryPresenter::isGlobal($validation)) {
+                continue;
+            }
+            $stepId = $validation['step_id'] ?? null;
+            $label  = ValidationHistoryPresenter::stepLabel($validation);
+            if ($label === '' && is_string($stepId) && isset($stepLabels[$stepId])) {
+                $label = $stepLabels[$stepId];
+            }
+            if ($label === '') {
+                $label = ValidationHistoryPresenter::GLOBAL_LABEL;
+            }
+            $date  = $validation['date'] ?? null;
+            $entry = [
+                'action'     => ValidationAction::ValiderEtape->value,
+                'step_label' => $label,
+                'email'      => '',
+                'date'       => is_string($date) ? $date : '',
+                'scope'      => ValidationAction::GLOBAL_SCOPE,
+            ];
+            $actor = ValidationHistoryPresenter::actor($validation);
+            if ($actor !== '') {
+                $entry['done_by'] = $actor;
+            }
+            $history[] = $entry;
+        }
+
+        return $history;
+    }
+
+    /**
+     * Entrées de `data.validations` réellement exploitables.
+     *
+     * @param array<string, mixed> $data
+     * @return list<array<mixed>>
+     */
+    private function validationEntries(array $data): array
+    {
+        $raw = $data[SubmissionField::VALIDATIONS->value] ?? null;
+        if (!is_array($raw)) {
+            return [];
+        }
+        $entries = [];
+        foreach ($raw as $entry) {
+            if (is_array($entry)) {
+                $entries[] = $entry;
             }
         }
-        return $history;
+        return $entries;
     }
 
     /**

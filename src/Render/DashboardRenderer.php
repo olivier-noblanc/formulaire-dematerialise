@@ -127,7 +127,7 @@ final class DashboardRenderer
      * @param array{filtre: string, form: string, search: string, regen_msg: string, remind_msg: string, cancel_msg: string} $filters
      * @param array<int, array{slug: string, label: string}> $forms
      * @param array<int, array{id: string, form_id: string, data: string, submitted_by: string, submitted_at: string|null, closed_at: string|null, status: string, admin_comment: string, form_label: string, form_slug: string, deadline_field: string}> $rows
-     * @param array<string, list<array{submission_id: string, id: string, token: string, relance_count: int, expires_at: string|null, email: string, done_at: string|null, sent_at: string|null, step_id: string, label: string, step_label: string, ordre: int}>> $tokens_by_submission
+     * @param array<string, list<array{submission_id: string, id: string, token: string, relance_count: int, expires_at: string|null, email: string, done_by: string|null, done_at: string|null, sent_at: string|null, step_id: string, label: string, step_label: string, ordre: int}>> $tokens_by_submission
      * @param array<string, array{total: int, filled: int, complet: bool}> $validator_status_by_submission
      */
     public static function content(

@@ -83,7 +83,7 @@ final class EnumConstraintTest extends TestCase
         $stepId = $this->createTestStep($pdo, $formId);
 
         $this->expectException(\PDOException::class);
-        $this->expectExceptionMessage('Invalid tokens.action');
+        $this->expectExceptionMessage('CHECK constraint failed');
         $pdo->prepare("INSERT INTO tokens (id, submission_id, step_id, email, token, action) VALUES (?, ?, ?, 'test@test.com', ?, ?)")
             ->execute([\generate_uuid(), $subId, $stepId, bin2hex(random_bytes(16)), 'bad_action']);
     }
@@ -97,7 +97,7 @@ final class EnumConstraintTest extends TestCase
         $tokenId = $this->createTestToken($pdo, $subId, $stepId);
 
         $this->expectException(\PDOException::class);
-        $this->expectExceptionMessage('Invalid tokens.action');
+        $this->expectExceptionMessage('CHECK constraint failed');
         $pdo->prepare("UPDATE tokens SET action = ? WHERE id = ?")
             ->execute(['bad_action', $tokenId]);
     }
@@ -345,8 +345,11 @@ final class EnumConstraintTest extends TestCase
     {
         $id = \generate_uuid();
         $token = bin2hex(random_bytes(16));
-        $pdo->prepare("INSERT INTO tokens (id, submission_id, step_id, email, token, action) VALUES (?, ?, ?, 'test@test.com', ?, ?)")
-            ->execute([$id, $submissionId, $stepId, $token, $action]);
+        // v51 : action et done_by ne sont jamais posés sans done_at.
+        $doneAt = $action !== null ? gmdate('Y-m-d H:i:s') : null;
+        $doneBy = $action !== null ? 'fixture@test.invalid' : null;
+        $pdo->prepare("INSERT INTO tokens (id, submission_id, step_id, email, token, action, done_at, done_by) VALUES (?, ?, ?, 'test@test.com', ?, ?, ?, ?)")
+            ->execute([$id, $submissionId, $stepId, $token, $action, $doneAt, $doneBy]);
         return $id;
     }
 

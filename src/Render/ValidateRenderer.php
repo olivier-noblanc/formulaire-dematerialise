@@ -130,6 +130,10 @@ final class ValidateRenderer
                 break;
             }
             $multi_recipient_step = count($step_emails) >= 2;
+            // Option de formulaire : même désactivée par défaut, elle doit être
+            // explicitement activée pour afficher le bouton. Le serveur refuse
+            // de toute façon l'action (statut global_disabled).
+            $global_step_allowed = (int) ($data['allow_global_step_validation'] ?? 0) === 1;
 
             $html .= '<a href="index.php?p=my_validations" class="back-link">← Mes validations</a>' . "\n";
             $html .= '<span class="badge">' . $htmlService->escape($data['step_label'] ?? '') . '</span>' . "\n";
@@ -263,7 +267,7 @@ final class ValidateRenderer
             // ── Boutons ──
             $html .= '  <div class="submit-buttons">' . "\n";
             $html .= '    <button type="submit" name="action" value="' . ValidationAction::Valider->value . '" class="btn-validate"><span aria-hidden="true">✅</span> Valider</button>' . "\n";
-            if ($multi_recipient_step) {
+            if ($multi_recipient_step && $global_step_allowed) {
                 $html .= '    <button type="submit" name="action" value="' . ValidationAction::ValiderEtape->value . '" class="btn btn-secondary" title="Clôt l\'étape pour tous ses destinataires, y compris ceux qui n\'ont pas répondu"><span aria-hidden="true">✔✔</span> Valider pour toute l\'étape</button>' . "\n";
             }
             $html .= '    <button type="button" id="btn-show-refusal-recap" class="btn-refuse-confirm" aria-haspopup="dialog" aria-expanded="false" aria-controls="refusal-recap"><span aria-hidden="true">❌</span> Confirmer le refus</button>' . "\n";

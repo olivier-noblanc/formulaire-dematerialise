@@ -2,25 +2,64 @@
 
 declare(strict_types=1);
 
-if (!isset($data[\App\Enum\SubmissionField::VALIDATIONS->value]) || !is_array($data[\App\Enum\SubmissionField::VALIDATIONS->value]) || !((bool) ($data[\App\Enum\SubmissionField::VALIDATIONS->value]))) {
+use App\Enum\SubmissionField;
+use App\Enum\ValidationAction;
+use App\Render\ValidationHistoryPresenter;
+
+if (!isset($data[SubmissionField::VALIDATIONS->value]) || !is_array($data[SubmissionField::VALIDATIONS->value]) || !((bool) ($data[SubmissionField::VALIDATIONS->value]))) {
     return '';
 }
 
 $items_html = '';
-foreach ($data[\App\Enum\SubmissionField::VALIDATIONS->value] as $v) {
-    $action = (string) ($v['action'] ?? '');
-    $is_valid = $action === \App\Enum\ValidationAction::Valider->value;
-    $is_annule = $action === \App\Enum\ValidationAction::Annule->value;
-    $icon = $is_valid ? '✅' : ($is_annule ? '⚠️' : '❌');
-    $step_label = \App\Core\App::html()->escape((string) ($v['step_label'] ?? ''));
-    $email_display = \App\Core\App::html()->displayUser((string) ($v['email'] ?? ''));
+foreach ($data[SubmissionField::VALIDATIONS->value] as $v) {
+    if (!is_array($v)) {
+        continue;
+    }
+
+    $action    = (string) ($v['action'] ?? '');
+    $is_global = ValidationHistoryPresenter::isGlobal($v);
+    $is_valid  = $is_global || ($action === ValidationAction::Valider->value);
+    $is_annule = $action === ValidationAction::Annule->value;
+    $icon      = $is_valid ? '✅' : ($is_annule ? '⚠️' : '❌');
     $color_cls = $is_valid ? 'text-valide' : ($is_annule ? 'text-annule' : 'text-refuse');
-    $action_label = $is_valid ? 'Validé' : ($is_annule ? 'Annulé' : 'Refusé');
+    $action_label = $is_global
+        ? 'Étape validée globalement'
+        : ($is_valid ? 'Validé' : ($is_annule ? 'Annulé' : 'Refusé'));
+
+    $step_label = \App\Core\App::html()->escape(ValidationHistoryPresenter::stepLabel($v));
+    if ($step_label === '' && $is_global) {
+        $step_label = \App\Core\App::html()->escape(ValidationHistoryPresenter::GLOBAL_LABEL);
+    }
+
+    // Destinataire de la boîte : affiché uniquement s'il existe. Une
+    // validation globale n'en a pas — aucun séparateur ni email vide.
+    $email = (string) ($v['email'] ?? '');
+    $email_display = $email !== '' ? \App\Core\App::html()->displayUser($email) : '';
+
+    $header_parts = [];
+    if ($step_label !== '') {
+        $header_parts[] = $step_label;
+    }
+    if ($email_display !== '') {
+        $header_parts[] = $email_display;
+    }
+    $header_html = implode(' — ', $header_parts);
+
     $date = \App\Core\App::html()->escape((string) ($v['date'] ?? ''));
 
+    // Acteur réel (done_by), jamais le destinataire par défaut. Une entrée
+    // globale affiche toujours l'acteur (ou un contexte neutre) ; une
+    // validation individuelle ne l'affiche que s'il diffère de la boîte.
     $done_by_html = '';
-    $done_by = (string) ($v['done_by'] ?? '');
-    if ($done_by !== '' && strcasecmp($done_by, (string) ($v['email'] ?? '')) !== 0) {
+    $done_by = ValidationHistoryPresenter::actor($v);
+    if ($is_global) {
+        $done_by_display = $done_by !== ''
+            ? \App\Core\App::html()->displayUser($done_by)
+            : \App\Core\App::html()->escape(ValidationHistoryPresenter::UNKNOWN_ACTOR);
+        $done_by_html = <<<HTML
+                      <div class="val-done-by"><span aria-hidden="true">👤</span> Traité par : {$done_by_display}</div>
+            HTML;
+    } elseif ($done_by !== '' && strcasecmp($done_by, $email) !== 0) {
         $done_by_display = \App\Core\App::html()->displayUser($done_by);
         $done_by_html = <<<HTML
                       <div class="val-done-by"><span aria-hidden="true">👤</span> Action effectuée par : {$done_by_display}</div>
@@ -40,7 +79,7 @@ foreach ($data[\App\Enum\SubmissionField::VALIDATIONS->value] as $v) {
               <div class="val-icon"><span aria-hidden="true">{$icon}</span></div>
               <div class="val-content">
                 <div class="val-header">
-                  {$step_label} — {$email_display}
+                  {$header_html}
                   <span class="{$color_cls}">
                     {$action_label}
                   </span>

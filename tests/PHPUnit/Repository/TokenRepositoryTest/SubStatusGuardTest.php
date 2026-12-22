@@ -93,7 +93,7 @@ final class SubStatusGuardTest extends Base
 
         self::assertSame(
             0,
-            $this->repo->markDoneByTokenValue($this->readTokenValue($tokenId), gmdate('Y-m-d H:i:s')),
+            $this->repo->markDoneByTokenValue($this->readTokenValue($tokenId), gmdate('Y-m-d H:i:s'), \App\Enum\ValidationAction::Valider->value, 'fixture@test.invalid'),
             'markDoneByTokenValue doit refuser un token dont la soumission n\'est plus en_cours.'
         );
 
@@ -110,7 +110,7 @@ final class SubStatusGuardTest extends Base
         $now = gmdate('Y-m-d H:i:s');
 
         self::assertFalse(
-            $this->repo->markDoneAndInvalidatedById($tokenId, $now, $now),
+            $this->repo->markDoneAndInvalidatedById($tokenId, $now, $now, 'fixture@test.invalid'),
             'markDoneAndInvalidatedById doit refuser une soumission non en_cours.'
         );
 
@@ -130,7 +130,7 @@ final class SubStatusGuardTest extends Base
 
         self::assertSame(
             0,
-            $this->repo->tryInvalidateForDelegation($tokenId),
+            $this->repo->tryInvalidateForDelegation($tokenId, 'fixture@test.invalid'),
             'tryInvalidateForDelegation doit refuser une soumission non en_cours.'
         );
     }
@@ -142,7 +142,7 @@ final class SubStatusGuardTest extends Base
         $tokenId = $this->createToken($subId, $stepId);
         $now = gmdate('Y-m-d H:i:s');
 
-        self::assertSame(1, $this->repo->markDoneByTokenValue($this->readTokenValue($tokenId), $now));
+        self::assertSame(1, $this->repo->markDoneByTokenValue($this->readTokenValue($tokenId), $now, \App\Enum\ValidationAction::Valider->value, 'fixture@test.invalid'));
 
         $stmt = $this->pdo->prepare('SELECT done_at FROM tokens WHERE id = ?');
         $stmt->execute([$tokenId]);
@@ -157,7 +157,7 @@ final class SubStatusGuardTest extends Base
 
         self::assertSame(
             0,
-            $this->repo->markDoneByTokenValue($this->readTokenValue($tokenId), gmdate('Y-m-d H:i:s')),
+            $this->repo->markDoneByTokenValue($this->readTokenValue($tokenId), gmdate('Y-m-d H:i:s'), \App\Enum\ValidationAction::Valider->value, 'fixture@test.invalid'),
             'markDoneByTokenValue doit refuser un token déjà invalidé.'
         );
     }
