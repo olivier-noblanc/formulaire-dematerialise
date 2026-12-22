@@ -1,5 +1,12 @@
 # TODO — CircuitDémat
 
+## ✅ v10.46.3 — tooltip natif du badge d'étape « Mes validations » (2026-12-22)
+| Tâche | Détail |
+|-------|--------|
+| ✅ Fait | `wf-step-mini` : `title` HTML échappé au format étape — destinataire si disponible — « Validée par : acteur » ; couvre validation individuelle (`tokens.done_by`) et globale (`workflow_step_closures.actor`) ; repli « Validateur non renseigné », jamais l'email du token. |
+| ✅ Fait | `findStepsBySubmissionIds()` enrichi (destinataires, acteurs, clôture globale) ; icône décorative seule en `aria-hidden`, libellé/title exposés. |
+| ⏳ À valider | CI « Gate qualité » sur la PR ; aucun test local (consigne CI-only), seuls `php -l`, `git diff --check` et `check_sql_structure.php` exécutés. |
+
 ## ✅ v10.46.2 — puce destinataire compacte + confirmation d'invalidation (2026-12-22)
 | Tâche | Détail |
 |-------|--------|

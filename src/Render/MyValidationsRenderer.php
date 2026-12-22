@@ -20,7 +20,7 @@ final class MyValidationsRenderer
      *
      * @param array<int, array{token_id: string, token: string, sent_at: string|null, expires_at: string|null, relance_count: int, step_id: string, email: string, step_label: string, ordre: int, submission_id: string, data: string|null, submitted_at: string|null, sub_status: string, form_label: string, form_slug: string}> $pendingTokens
      * @param array<int, array{token_id: string, done_at: string|null, sent_at: string|null, step_label: string, ordre: int, submission_id: string, data: string|null, submitted_at: string|null, sub_status: string, form_label: string, form_slug: string}> $doneTokens
-     * @param array<string, list<array{submission_id: string, id: string, label: string, ordre: int, dones: string|null}>> $allStepsBySub keyed by submission_id
+     * @param array<string, list<array{submission_id: string, id: string, label: string, ordre: int, dones: string|null, done_bys?: string|null, emails?: string|null, closure_actor?: string|null, closure_email?: string|null, closure_exists?: int}>> $allStepsBySub keyed by submission_id
      * @param array<int, array{id: string, submission_id: string, field_name: string, field_label: string, field_type: string, value: string|null, filled_by: string, filled_at: string, step_id: string|null, step_label: string|null, filled_by_email: string|null, token_id: string|null, form_id: string, form_label: string}> $myVdRows
      * @param string $user current user email
      */
@@ -64,7 +64,7 @@ final class MyValidationsRenderer
 
     /**
      * @param array<int, array{token_id: string, token: string, sent_at: string|null, expires_at: string|null, relance_count: int, step_id: string, email: string, step_label: string, ordre: int, submission_id: string, data: string|null, submitted_at: string|null, sub_status: string, form_label: string, form_slug: string}> $pendingTokens
-     * @param array<string, list<array{submission_id: string, id: string, label: string, ordre: int, dones: string|null}>> $allStepsBySub
+     * @param array<string, list<array{submission_id: string, id: string, label: string, ordre: int, dones: string|null, done_bys?: string|null, emails?: string|null, closure_actor?: string|null, closure_email?: string|null, closure_exists?: int}>> $allStepsBySub
      */
     private static function pendingTab(array $pendingTokens, array $allStepsBySub): string
     {
@@ -117,12 +117,16 @@ final class MyValidationsRenderer
                     // 1. dones agrège COALESCE(done_at, '') — chaque token actif
                     //    contribue une entrée, vide pour un token en attente.
                     //    Une entrée vide = étape partiellement validée → pas done.
-                    // 2. L'étape du token en attente du validateur lui-même n'est
+                    // 2. Une clôture globale (workflow_step_closures) marque
+                    //    l'étape validée même si ses tokens ont été invalidés
+                    //    (done_at NULL) : le verrou porte l'acteur réel.
+                    // 3. L'étape du token en attente du validateur lui-même n'est
                     //    jamais rendue "done", quelle que soit la donnée source.
                     $doneParts = explode('|', (string) ($as['dones'] ?? ''));
-                    $allDone = !in_array('', $doneParts, true)
-                        && (string) $as['id'] !== (string) ($pendingToken['step_id'] ?? '');
-                    if ($allDone) {
+                    $isPendingStep = (string) ($as['id'] ?? '') === (string) ($pendingToken['step_id'] ?? '');
+                    $allDone = !in_array('', $doneParts, true) || self::stepHasClosure($as);
+                    $isDone = $allDone && !$isPendingStep;
+                    if ($isDone) {
                         $cls = 'wf-step-done';
                         $icon = '✓';
                     } elseif ($as['ordre'] === $pendingToken['ordre']) {
@@ -135,7 +139,11 @@ final class MyValidationsRenderer
                     if ($i > 0) {
                         $html .= '<span class="wf-arrow">→</span>';
                     }
-                    $html .= '<span class="wf-step-mini ' . $cls . '" aria-hidden="true">' . $icon . ' ' . $htmlService->escape($as['label']) . '</span>' . "\n";
+                    $title = self::stepMiniTitle($as, $isDone);
+                    $titleAttr = $title !== '' ? ' title="' . $htmlService->escape($title) . '"' : '';
+                    // L'icône reste décorative pour les lecteurs d'écran ;
+                    // le libellé et le title de l'étape restent, eux, exposés.
+                    $html .= '<span class="wf-step-mini ' . $cls . '"' . $titleAttr . '><span aria-hidden="true">' . $icon . '</span> ' . $htmlService->escape($as['label']) . '</span>' . "\n";
                 }
                 $html .= '    </div>' . "\n";
                 $html .= '  </div>' . "\n";
@@ -162,6 +170,160 @@ final class MyValidationsRenderer
             }
         }
         return $html . ('</div>' . "\n");
+    }
+
+    /**
+     * Vrai si l'étape porte une clôture globale durable.
+     *
+     * `closure_exists` est la source SQL explicite ; la présence non nulle de
+     * `closure_actor` couvre les shapes sans le drapeau (une clôture dont
+     * l'acteur serait vide reste une clôture, avec repli d'affichage).
+     *
+     * @param array<string, mixed> $step
+     */
+    private static function stepHasClosure(array $step): bool
+    {
+        if ((int) ($step['closure_exists'] ?? 0) === 1) {
+            return true;
+        }
+
+        return array_key_exists('closure_actor', $step) && $step['closure_actor'] !== null;
+    }
+
+    /**
+     * Boîtes destinataires de l'étape, sans doublon, dans l'ordre rencontré.
+     *
+     * Lecture réservée aux champs destinataire : l'acteur n'est jamais déduit
+     * de ces valeurs.
+     *
+     * @param array<string, mixed> $step
+     * @return list<string>
+     */
+    private static function stepRecipients(array $step): array
+    {
+        $raw = [];
+        foreach (['emails', 'recipient_email', 'recipient', 'recipients', 'closure_email', 'email', 'mailbox'] as $key) {
+            if (!array_key_exists($key, $step)) {
+                continue;
+            }
+            $value = $step[$key];
+            if (is_string($value)) {
+                $raw[] = $value;
+            } elseif (is_array($value)) {
+                foreach ($value as $item) {
+                    if (is_string($item)) {
+                        $raw[] = $item;
+                    }
+                }
+            }
+        }
+
+        $recipients = [];
+        $seen = [];
+        foreach ($raw as $value) {
+            foreach (preg_split('/[|,]/', $value) ?: [] as $part) {
+                $part = trim($part);
+                if ($part === '') {
+                    continue;
+                }
+                $lower = strtolower($part);
+                if (isset($seen[$lower])) {
+                    continue;
+                }
+                $seen[$lower] = true;
+                $recipients[] = $part;
+            }
+        }
+
+        return $recipients;
+    }
+
+    /**
+     * Acteur réel de validation d'une étape.
+     *
+     * Pour une clôture globale, seul `closure_actor` fait foi. Pour une
+     * validation individuelle, seuls `done_bys`/`done_by` (et al.) sont lus :
+     * l'email du token (boîte destinataire) n'est jamais promu acteur.
+     *
+     * @param array<string, mixed> $step
+     */
+    private static function stepValidator(array $step): string
+    {
+        if (self::stepHasClosure($step)) {
+            $closureActor = $step['closure_actor'] ?? null;
+
+            return is_string($closureActor) ? trim($closureActor) : '';
+        }
+
+        $raw = [];
+        foreach (['done_bys', 'done_by', 'actors', 'actor'] as $key) {
+            if (!array_key_exists($key, $step)) {
+                continue;
+            }
+            $value = $step[$key];
+            if (is_string($value)) {
+                $raw[] = $value;
+            } elseif (is_array($value)) {
+                foreach ($value as $item) {
+                    if (is_string($item)) {
+                        $raw[] = $item;
+                    }
+                }
+            }
+        }
+
+        $actors = [];
+        $seen = [];
+        foreach ($raw as $value) {
+            foreach (explode('|', $value) as $part) {
+                $part = trim($part);
+                if ($part === '') {
+                    continue;
+                }
+                $lower = strtolower($part);
+                if (isset($seen[$lower])) {
+                    continue;
+                }
+                $seen[$lower] = true;
+                $actors[] = $part;
+            }
+        }
+
+        return implode(', ', $actors);
+    }
+
+    /**
+     * Contenu texte du title natif du badge d'étape.
+     *
+     * Format : étape — destinataire/boîte fonctionnelle si disponible —
+     * « Validée par : acteur » pour une étape validée (acteur vide → repli
+     * explicite). Ne contient jamais de token, d'identifiant de token ni de
+     * secret.
+     *
+     * @param array<string, mixed> $step
+     */
+    private static function stepMiniTitle(array $step, bool $done): string
+    {
+        $parts = [];
+        $label = trim((string) ($step['label'] ?? ''));
+        if ($label !== '') {
+            $parts[] = $label;
+        }
+
+        $recipients = self::stepRecipients($step);
+        if ($recipients !== []) {
+            $parts[] = 'Destinée à : ' . implode(', ', $recipients);
+        }
+
+        if ($done) {
+            $actor = self::stepValidator($step);
+            if ($actor === '') {
+                $actor = ValidationHistoryPresenter::UNKNOWN_VALIDATOR;
+            }
+            $parts[] = 'Validée par : ' . $actor;
+        }
+
+        return implode(' — ', $parts);
     }
 
     /**
