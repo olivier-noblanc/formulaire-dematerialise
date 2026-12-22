@@ -1,5 +1,16 @@
 # Changelog — CircuitDémat
 
+## [10.46.4] — 2026-12-22
+_Résumé : tooltip CSS sans JavaScript sur les badges de token du tableau de bord (destinataire, suivi du lien, relances, acteur réel)._
+
+### ✨ Fonctionnalités
+- **Tooltip des badges de token** (`DashboardTableRenderer`, `lib/dashboard_page.css`) : chaque badge `.token-badge` porte `has-tip` + `tabindex="0"` et un `.sub-tip` révélé au survol et au `focus-visible` (aucun JavaScript, aucun script inline, CSP inchangée). Contenu : destinataire (`tokens.email`), lignes de suivi issues de `HtmlService::tokenTimelineLines()` (notification ou réponse, validité/expiration du lien, nombre et date de dernière relance) et acteur réel d'une validation (`tokens.done_by` ; acteur de clôture globale pour une étape validée globalement ; repli « Validateur non renseigné », jamais l'email comme acteur). Aucun token/secret n'est lu ni rendu.
+- **CSS dashboard** : styles `.sub-tip` scopés `body.page-dashboard`, tableau repassé en `overflow: visible` pour éviter le rognage du tooltip, focus clavier visible et `prefers-reduced-motion` respecté.
+
+### 🧪 Tests
+- `DashboardTokenBadgeActorTest` : assertions tooltip (has-tip, tabindex, timeline, relances, expiration, repli validateur, clôture globale, absence de secret).
+- Validation déléguée à la CI (aucun test local) ; `php -l`, `git diff --check` et `check_sql_structure.php`.
+
 ## [10.46.3] — 2026-12-22
 _Résumé : le badge d'étape `wf-step-mini` de « Mes validations » expose au survol l'acteur réel de validation via le `title` HTML natif, sans JavaScript._
 

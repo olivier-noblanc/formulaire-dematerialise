@@ -22,7 +22,7 @@ final class DashboardTableRenderer
      * Tableau des soumissions.
      *
      * @param array<int, array{id: string, form_id: string, data: string, submitted_by: string, submitted_at: string|null, closed_at: string|null, status: string, admin_comment: string, form_label: string, form_slug: string, deadline_field: string}> $rows
-     * @param array<string, list<array{submission_id: string, id: string, token: string, relance_count: int, expires_at: string|null, email: string, done_by: string|null, done_at: string|null, sent_at: string|null, step_id: string, label: string, step_label: string, ordre: int}>> $tokens_by_submission
+     * @param array<string, list<array{submission_id: string, id: string, token: string, relance_count: int, expires_at: string|null, relance_at?: string|null, email: string, done_by: string|null, done_at: string|null, sent_at: string|null, step_id: string, label: string, step_label: string, ordre: int}>> $tokens_by_submission
      * @param array<string, array{total: int, filled: int, complet: bool}> $validator_status_by_submission
      */
     public function table(array $rows, array $tokens_by_submission, array $validator_status_by_submission = []): string
@@ -53,7 +53,7 @@ final class DashboardTableRenderer
      * Une ligne du tableau des soumissions + son bloc <details>.
      *
      * @param array{id: string, form_id: string, data: string, submitted_by: string, submitted_at: string|null, closed_at: string|null, status: string, admin_comment: string, form_label: string, form_slug: string, deadline_field: string} $row
-     * @param list<array{submission_id: string, id: string, token: string, relance_count: int, expires_at: string|null, email: string, done_by: string|null, done_at: string|null, sent_at: string|null, step_id: string, label: string, step_label: string, ordre: int}> $tokens
+     * @param list<array{submission_id: string, id: string, token: string, relance_count: int, expires_at: string|null, relance_at?: string|null, email: string, done_by: string|null, done_at: string|null, sent_at: string|null, step_id: string, label: string, step_label: string, ordre: int}> $tokens
      * @param array{total: int, filled: int, complet: bool}|null $vstatus
      */
     public function submissionRow(int $i, array $row, array $tokens, ?array $vstatus = null): string
@@ -154,9 +154,15 @@ final class DashboardTableRenderer
                 $meta .= '<span class="token-actor">Validée par : ' . $actor_html . '</span>';
                 $meta .= '</span>';
 
-                $tokens_html .= '<span class="token-badge token-ok">'
+                $closure_tip = $this->closureTip($step_closure['closed_at'], $closure_actor, $step_tokens);
+                $tip_cls     = $closure_tip !== '' ? ' has-tip' : '';
+                $tip_attr    = $closure_tip !== '' ? ' tabindex="0"' : '';
+                $tip_html    = $closure_tip !== '' ? '<span class="sub-tip">' . $closure_tip . '</span>' : '';
+
+                $tokens_html .= '<span class="token-badge token-ok' . $tip_cls . '"' . $tip_attr . '>'
                     . '<span class="ordre-label">' . $step_ordre . '</span>' . $step_label . ' ✓'
                     . $meta
+                    . $tip_html
                     . '</span>';
                 continue;
             }
@@ -189,9 +195,15 @@ final class DashboardTableRenderer
                 }
                 $meta .= '</span>';
 
-                $tokens_html .= '<span class="token-badge ' . $cls . '">'
+                $tip      = $this->tokenTip($token);
+                $tip_cls  = $tip !== '' ? ' has-tip' : '';
+                $tip_attr = $tip !== '' ? ' tabindex="0"' : '';
+                $tip_html = $tip !== '' ? '<span class="sub-tip">' . $tip . '</span>' : '';
+
+                $tokens_html .= '<span class="token-badge ' . $cls . $tip_cls . '"' . $tip_attr . '>'
                     . '<span class="ordre-label">' . $ordre . '</span>' . $label . $check
                     . $meta
+                    . $tip_html
                     . '</span>';
             }
         }
@@ -209,10 +221,17 @@ final class DashboardTableRenderer
                 : App::html()->escape(ValidationHistoryPresenter::UNKNOWN_VALIDATOR);
             $closure_label = App::html()->escape($global_labels[$closure_step_id] ?? ValidationHistoryPresenter::GLOBAL_LABEL);
 
-            $tokens_html .= '<span class="token-badge token-ok">' . $closure_label . ' ✓'
+            $closure_tip = $this->closureTip($closure['closed_at'], $closure_actor, []);
+            $tip_cls     = $closure_tip !== '' ? ' has-tip' : '';
+            $tip_attr    = $closure_tip !== '' ? ' tabindex="0"' : '';
+            $tip_html    = $closure_tip !== '' ? '<span class="sub-tip">' . $closure_tip . '</span>' : '';
+
+            $tokens_html .= '<span class="token-badge token-ok' . $tip_cls . '"' . $tip_attr . '>' . $closure_label . ' ✓'
                 . '<span class="token-meta">'
                 . '<span class="token-actor">Validée par : ' . $actor_html . '</span>'
-                . '</span></span>';
+                . '</span>'
+                . $tip_html
+                . '</span>';
         }
 
         if ($status === SubmissionStatus::Refuse->value) {
@@ -289,5 +308,96 @@ final class DashboardTableRenderer
         ob_start();
         require __DIR__ . '/templates/submission_detail.php';
         return (string) ob_get_clean();
+    }
+
+    /**
+     * Contenu du tooltip CSS d'un badge de token (aucun JavaScript).
+     *
+     * Le destinataire vient de `tokens.email` ; les étapes de suivi
+     * (notification/réponse, expiration, relances, « Traité par ») viennent
+     * de HtmlService::tokenTimelineLines() — même source de texte que le
+     * diagramme de workflow et « Mes demandes ». L'acteur d'un token déjà
+     * traité est `tokens.done_by`, jamais l'email destinataire ; sans acteur
+     * connu, le repli est « Validateur non renseigné ». Le token/secret
+     * n'est jamais lu ni rendu.
+     *
+     * @param array{email?: string, done_at?: string|null, done_by?: string|null, sent_at?: string|null, expires_at?: string|null, relance_at?: string|null, relance_count?: int|string|null, ...} $token
+     */
+    private function tokenTip(array $token): string
+    {
+        $html  = App::html();
+        $email = (string) ($token['email'] ?? '');
+        $meta  = '';
+
+        foreach ($html->tokenTimelineLines($token) as $line) {
+            $meta .= '<span class="sub-tip-meta">' . $html->escape($line) . '</span>';
+        }
+
+        if ((bool) ($token['done_at'] ?? false)) {
+            $actor = is_string($token['done_by'] ?? null) ? trim($token['done_by']) : '';
+            // tokenTimelineLines() ajoute « Traité par » seulement si l'acteur
+            // est renseigné et diffère de la boîte destinataire ; sinon on
+            // affiche ici l'acteur réel (ou le repli neutre).
+            $shownInTimeline = $actor !== '' && strcasecmp($actor, $email) !== 0;
+            if (!$shownInTimeline) {
+                $actorHtml = $actor !== ''
+                    ? $html->displayUser($actor)
+                    : $html->escape(ValidationHistoryPresenter::UNKNOWN_VALIDATOR);
+                $meta .= '<span class="sub-tip-meta">Validée par : ' . $actorHtml . '</span>';
+            }
+        }
+
+        $who = $email !== ''
+            ? '<span class="sub-tip-who">Destinée à : ' . $html->displayUser($email) . '</span>'
+            : '';
+        if ($who === '' && $meta === '') {
+            return '';
+        }
+
+        return '<span class="sub-tip-item">' . $who . $meta . '</span>';
+    }
+
+    /**
+     * Contenu du tooltip CSS d'un badge de validation globale d'étape.
+     *
+     * Destinataires et suivi des tokens restants (s'il y en a) + date et
+     * acteur réel de la clôture (`workflow_step_closures.actor` via
+     * data.validations, sinon « Validateur non renseigné »). Jamais l'email
+     * d'un token comme acteur, jamais de token/secret.
+     *
+     * @param list<array{submission_id: string, id: string, token: string, relance_count: int, expires_at: string|null, relance_at?: string|null, email: string, done_by: string|null, done_at: string|null, sent_at: string|null, step_id: string, label: string, step_label: string, ordre: int}> $stepTokens
+     */
+    private function closureTip(?string $closedAt, string $closureActor, array $stepTokens): string
+    {
+        $html  = App::html();
+        $items = '';
+        $seen  = [];
+
+        foreach ($stepTokens as $token) {
+            $email = (string) ($token['email'] ?? '');
+            if ($email === '' || isset($seen[strtolower($email)])) {
+                continue;
+            }
+            $seen[strtolower($email)] = true;
+
+            $meta = '';
+            foreach ($html->tokenTimelineLines($token) as $line) {
+                $meta .= '<span class="sub-tip-meta">' . $html->escape($line) . '</span>';
+            }
+            $items .= '<span class="sub-tip-item"><span class="sub-tip-who">Destinée à : '
+                . $html->displayUser($email) . '</span>' . $meta . '</span>';
+        }
+
+        $closureMeta = '';
+        $closedFr    = $html->formatDateTimeFr($closedAt);
+        if ($closedFr !== '') {
+            $closureMeta .= '<span class="sub-tip-meta">Validation globale le ' . $html->escape($closedFr) . '</span>';
+        }
+        $actorHtml = $closureActor !== ''
+            ? $html->displayUser($closureActor)
+            : $html->escape(ValidationHistoryPresenter::UNKNOWN_VALIDATOR);
+        $closureMeta .= '<span class="sub-tip-meta">Validée par : ' . $actorHtml . '</span>';
+
+        return $items . ('<span class="sub-tip-item">' . $closureMeta . '</span>');
     }
 }

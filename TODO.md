@@ -1,5 +1,13 @@
 # TODO — CircuitDémat
 
+## ✅ v10.46.4 — tooltip CSS des badges de token du tableau de bord (2026-12-22)
+| Tâche | Détail |
+|-------|--------|
+| ✅ Fait | `DashboardTableRenderer` : badges `.token-badge` (token-ok/token-wait/token-pend et clôtures globales) avec `has-tip` + `tabindex="0"` + `.sub-tip` CSS ; contenu destinataire, `tokenTimelineLines()` (notification/réponse, expiration, relances) et acteur réel (`done_by` / acteur de clôture globale / « Validateur non renseigné ») ; aucun token/secret affiché. |
+| ✅ Fait | `lib/dashboard_page.css` : `.sub-tip` scopé `body.page-dashboard`, `table { overflow: visible }` anti-rognage, `:hover` + `:focus-visible`, focus visible, `prefers-reduced-motion`. Aucun JavaScript ni script inline. |
+| ✅ Fait | `DashboardTokenBadgeActorTest` : couverture tooltip (timeline, relances, expiration, repli validateur, clôture globale, absence de secret). |
+| ⏳ À valider | CI « Gate qualité » sur la PR (aucun test local) ; seuls `php -l`, `git diff --check` et `check_sql_structure.php` exécutés. |
+
 ## ✅ v10.46.3 — tooltip natif du badge d'étape « Mes validations » (2026-12-22)
 | Tâche | Détail |
 |-------|--------|
