@@ -81,6 +81,29 @@ $ProtectedFiles = @( "config.php" )
 # Inclut vendor/ (peut contenir plus de fichiers que le git — composer install)
 $ProtectedDirs = @( "db", "sessions", "logs", "vendor", "node_modules", "cache" )
 
+# Dossiers d'artefacts de travail exclus du deploiement : jamais copies vers le
+# webroot, jamais inclus dans les sauvegardes. Portee precise : docs/screenshots
+# (captures servies par ScreenshotController) reste bien deploye.
+$ExcludedDeployDirs = @( "docs\superpowers", ".superpowers" )
+
+# Fichiers temporaires exclus du deploiement (artefacts PHP renommes)
+$ExcludedDeployFilePatterns = @( "*.php.txt" )
+
+function Test-IsExcludedDeployPath {
+    param([string]$RelativePath)
+    if (-not $RelativePath) { return $false }
+    $rel = ($RelativePath -replace '/', '\').TrimStart('\')
+    foreach ($dir in $ExcludedDeployDirs) {
+        $d = $dir -replace '/', '\'
+        if ($rel -ieq $d -or $rel -like "$d\*") { return $true }
+    }
+    $fileName = Split-Path -Leaf $rel
+    foreach ($pat in $ExcludedDeployFilePatterns) {
+        if ($fileName -like $pat) { return $true }
+    }
+    return $false
+}
+
 # Repertoire du script = racine de l'application
 $AppRoot = $PSScriptRoot
 if (-not $AppRoot) { $AppRoot = (Get-Location).Path }
@@ -141,7 +164,11 @@ function Create-Backup {
         $extensions = @("*.php", "*.md", "*.css", "*.js", "*.ps1")
         foreach ($ext in $extensions) {
             $files = Get-ChildItem -Path $SourceDir -Filter $ext -Recurse -File |
-                Where-Object { $_.FullName -notmatch '\\(db|sessions|vendor|logs|\.git|\.history|backups)\\' }
+                Where-Object {
+                    $rel = $_.FullName.Substring($SourceDir.Length + 1)
+                    ($_.FullName -notmatch '\\(db|sessions|vendor|logs|\.git|\.history|backups)\\') -and
+                    -not (Test-IsExcludedDeployPath -RelativePath $rel)
+                }
             foreach ($file in $files) {
                 $relativePath = $file.FullName.Substring($SourceDir.Length + 1)
                 $destPath     = Join-Path $backupDir $relativePath
@@ -726,6 +753,19 @@ if ($hasGit) {
     }
     Remove-Item -Path $tempDir -Recurse -Force -ErrorAction SilentlyContinue
 
+    # ── Verification des artefacts exclus (mode git pull) ──
+    Write-Section "Artefacts exclus du webroot"
+    $presentExcluded = @()
+    foreach ($dir in $ExcludedDeployDirs) {
+        if (Test-Path (Join-Path $AppRoot ($dir -replace '/', '\'))) { $presentExcluded += $dir }
+    }
+    if ($presentExcluded.Count -gt 0) {
+        Write-Status "!" "Mode git pull : dossiers exclus presents dans le webroot : $($presentExcluded -join ', ')" "Yellow"
+        Write-Status ">" "Bloquer leur acces via IIS (docs/DEPLOY.md) ou deployer en mode copie sans .git." "White"
+    } else {
+        Write-Status "OK" "Aucun dossier d'artefacts exclus dans le webroot." "Green"
+    }
+
     # ── Regeneration autoload AVANT la gate (vendor peut avoir changé) ──
     Invoke-ComposerAutoload
 
@@ -855,6 +895,7 @@ else {
 
     foreach ($file in $remoteFiles) {
         $relativePath = $file.FullName.Substring($sourceDir.Length + 1)
+        if (Test-IsExcludedDeployPath -RelativePath $relativePath) { continue }
         $destPath     = Join-Path $AppRoot $relativePath
 
         $skip = $false
@@ -896,6 +937,7 @@ else {
 
     foreach ($file in $remoteFiles) {
         $relativePath = $file.FullName.Substring($sourceDir.Length + 1)
+        if (Test-IsExcludedDeployPath -RelativePath $relativePath) { $skippedCount++; continue }
         $isProtected = $false
         foreach ($pf in $ProtectedFiles) { if ($relativePath -eq $pf) { $isProtected = $true; break } }
         if (-not $isProtected) { foreach ($pd in $ProtectedDirs) { if ($relativePath -like "$pd\*" -or $relativePath -like "$pd/*") { $isProtected = $true; break } } }
@@ -937,6 +979,7 @@ else {
             $remoteRelativePaths = @{}
             foreach ($rf in $remoteFiles) {
                 $rp = $rf.FullName.Substring($sourceDir.Length + 1)
+                if (Test-IsExcludedDeployPath -RelativePath $rp) { continue }
                 $remoteRelativePaths[$rp.ToLower()] = $true
             }
 

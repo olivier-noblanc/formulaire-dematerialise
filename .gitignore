@@ -106,6 +106,14 @@ nul
 /test_output*.txt
 /requireAdmin()
 
+# Artefacts PHP temporaires / renommes (jamais versionnes ni deployes).
+# Ne desindexe pas les fichiers deja suivis (ex. docs/superpowers/.../*.php.txt
+# archives dans git) : une regle .gitignore ne s'applique qu'aux fichiers non suivis.
+*.php.txt
+*.php.bak
+*.php.orig
+*.php~
+
 # Temporary downloads
 /pcov.zip
 /composer-setup.php

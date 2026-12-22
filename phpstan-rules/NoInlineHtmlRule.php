@@ -8,6 +8,7 @@ use PhpParser\Node;
 use PhpParser\Node\InterpolatedStringPart;
 use PhpParser\Node\Scalar\InterpolatedString;
 use PhpParser\Node\Scalar\String_;
+use PhpParser\Node\Stmt\InlineHTML;
 use PHPStan\Analyser\Scope;
 use PHPStan\Rules\Rule;
 use PHPStan\Rules\RuleErrorBuilder;
@@ -87,6 +88,13 @@ class NoInlineHtmlRule implements Rule
                 }
             }
             return $errors;
+        }
+
+        // HTML brut hors balises PHP des templates (ex. src/Render/templates/*.php) :
+        // les balises <script> inline et gestionnaires onXxx y échappaient car
+        // php-parser les expose en nœuds InlineHTML, pas en littéraux PHP.
+        if ($node instanceof InlineHTML) {
+            return $this->checkText($node->value, $scope, $line);
         }
 
         return [];

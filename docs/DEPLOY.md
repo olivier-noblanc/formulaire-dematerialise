@@ -81,6 +81,62 @@ Le script :
 2. Vérifier la version affichée dans l'interface
 3. Si des migrations existent, elles s'exécutent automatiquement au premier accès
 
+### Artefacts exclus du déploiement
+
+`update.ps1` n'est pas un simple miroir du dépôt : certains dossiers de travail
+sont exclus du webroot IIS, des sauvegardes `backups/` et de la carte des
+fichiers distants utilisée pour le nettoyage des fichiers obsolètes :
+
+| Chemin exclu | Raison |
+|---|---|
+| `docs/superpowers/` | Plans/specs/artefacts de travail (dont les `*.php.txt` archivés dans git) |
+| `.superpowers/` | Briefs/rapports d'agents |
+| `*.php.txt` (tout emplacement) | Artefacts PHP renommés |
+
+Portée volontairement précise : `docs/screenshots/` reste déployé car
+`ScreenshotController` sert ces captures au runtime, et `docs/declaration-rgaa.md`
+reste livré avec l'application. Les fichiers `*.php.txt` restent archivés dans
+git (historique) mais ne sont plus copiés vers le webroot. En mode copie
+(sans `.git` dans le webroot), les anciens fichiers présents sous les dossiers
+exclus sont traités comme obsolètes et supprimés du webroot au prochain
+`update.ps1`.
+
+**Limite du mode `git pull`** : si le webroot contient un `.git`, `git pull`
+extrait tous les fichiers suivis, y compris `docs/superpowers/`. Le script
+affiche un avertissement si ces dossiers sont présents. Pour une étanchéité
+complète, soit déployer en mode copie (sans `.git` dans le webroot), soit
+appliquer la règle IIS ci-dessous.
+
+La CI exécute `php scripts/check_deploy_artifacts.php` (job
+`Artefacts de déploiement (IIS)`) : le job échoue si un `*.php.txt` suivi sous
+`docs/` redevenait déployable ou si `docs/screenshots` était exclu par erreur.
+
+### Défense IIS (règle manuelle recommandée)
+
+`web.config` est ignoré par `.gitignore` et n'est pas versionné : la règle
+suivante est à ajouter **manuellement** à la racine du site IIS (aucune
+modification de la prod n'est faite par le dépôt). Elle bloque tout accès HTTP
+aux segments `superpowers` et `.superpowers`, même si le mode `git pull` a
+laissé les fichiers sur disque :
+
+```xml
+<configuration>
+  <system.webServer>
+    <security>
+      <requestFiltering>
+        <hiddenSegments>
+          <add segment="superpowers" />
+          <add segment=".superpowers" />
+        </hiddenSegments>
+      </requestFiltering>
+    </security>
+  </system.webServer>
+</configuration>
+```
+
+Vérification : `Invoke-WebRequest "http://localhost/docs/superpowers/plans/2026-12-21-strict-v51/README.txt"`
+doit retourner HTTP 404.
+
 ## Sauvegarde
 
 ### Automatique
