@@ -94,6 +94,23 @@ abstract class Base extends TestCase
             ->execute([$allow, $formId]);
     }
 
+    protected function addRecipient(string $stepId, string $email): void
+    {
+        $id = \generate_uuid();
+        $this->db->getPdo()->prepare('INSERT INTO step_recipients (id, step_id, email) VALUES (?, ?, ?)')->execute([$id, $stepId, $email]);
+        $this->createdIds['step_recipients'][] = $id;
+    }
+
+    /** @return array<string, mixed> */
+    protected function submissionData(string $submissionId): array
+    {
+        $stmt = $this->db->getPdo()->prepare('SELECT data FROM submissions WHERE id = ?');
+        $stmt->execute([$submissionId]);
+        /** @var array<string, mixed> $data */
+        $data = json_decode((string) $stmt->fetchColumn(), true, 512, JSON_THROW_ON_ERROR);
+        return $data;
+    }
+
     /** Create submission. Returns submissionId. */
     protected function createTestSubmission(string $formId, string $data = '{}', string $status = 'en_cours', ?string $closedAtOffset = null): string
     {

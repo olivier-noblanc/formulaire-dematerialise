@@ -42,7 +42,7 @@
           $comment = "<br><em>Commentaire :</em> {$c}";
       }
       // validations[].date est en UTC (gmdate) — interprétation UTC explicite.
-      $raw_date    = is_string($validation['date'] ?? null) ? (string) $validation['date'] : '';
+      $raw_date    = is_string($validation['date'] ?? null) ? $validation['date'] : '';
       $val_date_ts = $raw_date !== '' ? strtotime($raw_date . ' UTC') : false;
       $date        = $val_date_ts !== false ? \App\Core\App::html()->escape(date('d/m/Y à H:i', $val_date_ts)) : '—';
       ?>

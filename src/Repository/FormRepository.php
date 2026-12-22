@@ -95,7 +95,7 @@ final class FormRepository extends BaseRepository
             throw new \InvalidArgumentException('forms.actif must be 0 or 1');
         }
         if (array_key_exists('allow_global_step_validation', $data)
-            && (!is_int($data['allow_global_step_validation']) || !in_array($data['allow_global_step_validation'], [0, 1], true))) {
+            && !in_array($data['allow_global_step_validation'], [0, 1], true)) {
             throw new \InvalidArgumentException('forms.allow_global_step_validation must be 0 or 1');
         }
         $id = \generate_uuid();
@@ -115,7 +115,7 @@ final class FormRepository extends BaseRepository
             throw new \InvalidArgumentException('forms.actif must be 0 or 1');
         }
         if (array_key_exists('allow_global_step_validation', $data)
-            && (!is_int($data['allow_global_step_validation']) || !in_array($data['allow_global_step_validation'], [0, 1], true))) {
+            && !in_array($data['allow_global_step_validation'], [0, 1], true)) {
             throw new \InvalidArgumentException('forms.allow_global_step_validation must be 0 or 1');
         }
         $allowed = ['label', 'slug', 'description', 'actif', 'deadline_field', 'relance_delai_h', 'relance_max', 'allow_global_step_validation'];

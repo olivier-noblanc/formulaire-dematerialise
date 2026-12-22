@@ -255,7 +255,7 @@ final class SubmissionViewRenderer
      * régénération, RGPD) restent exclus : leur done_at est technique.
      *
      * @param list<array> $allTokens
-     * @param list<array<mixed>> $validations
+     * @param list<array<string, mixed>> $validations
      * @param list<array{step_id?: string, step_label?: string, ...}> $steps
      * @return list<array{action: string, step_label: string, email: string, date: string, done_by?: string, commentaire?: string, scope?: string}>
      */

@@ -172,23 +172,6 @@ final class ValidateStepGloballyTest extends Base
         }
     }
 
-    /** @return array<string, mixed> */
-    private function submissionData(string $submissionId): array
-    {
-        $stmt = $this->db->getPdo()->prepare('SELECT data FROM submissions WHERE id = ?');
-        $stmt->execute([$submissionId]);
-        /** @var array<string, mixed> $data */
-        $data = json_decode((string) $stmt->fetchColumn(), true, 512, JSON_THROW_ON_ERROR);
-        return $data;
-    }
-
-    private function addRecipient(string $stepId, string $email): void
-    {
-        $id = \generate_uuid();
-        $this->db->getPdo()->prepare('INSERT INTO step_recipients (id, step_id, email) VALUES (?, ?, ?)')->execute([$id, $stepId, $email]);
-        $this->createdIds['step_recipients'][] = $id;
-    }
-
     private function createWorkflowStep(string $formId, int $ordre, string $label, string $email): string
     {
         $pdo = $this->db->getPdo();

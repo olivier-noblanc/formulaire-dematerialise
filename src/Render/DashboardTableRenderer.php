@@ -116,14 +116,14 @@ final class DashboardTableRenderer
 
         $tokens_by_step = [];
         foreach ($tokens as $token) {
-            $tokens_by_step[(string) ($token['step_id'] ?? '')][] = $token;
+            $tokens_by_step[$token['step_id'] ?? ''][] = $token;
         }
 
         foreach ($tokens_by_step as $step_id => $step_tokens) {
             $first        = $step_tokens[0] ?? [];
             $step_ordre   = (int) ($first['ordre'] ?? 0);
             $step_label   = App::html()->escape((string) ($first['label'] ?? ''));
-            $step_closure = $step_id !== '' && isset($step_closures[(string) $step_id]) ? $step_closures[(string) $step_id] : null;
+            $step_closure = $step_id !== '' && isset($step_closures[$step_id]) ? $step_closures[$step_id] : null;
 
             // Étape validée globalement : un seul badge, jamais les tokens
             // invalidés un par un (done_at NULL = état technique).
@@ -144,7 +144,7 @@ final class DashboardTableRenderer
                     ? App::html()->displayUser($closure_actor)
                     : App::html()->escape(ValidationHistoryPresenter::UNKNOWN_VALIDATOR);
                 if ($step_label === '') {
-                    $step_label = App::html()->escape($global_labels[(string) $step_id] ?? ValidationHistoryPresenter::GLOBAL_LABEL);
+                    $step_label = App::html()->escape($global_labels[$step_id] ?? ValidationHistoryPresenter::GLOBAL_LABEL);
                 }
 
                 $meta = '<span class="token-meta">';

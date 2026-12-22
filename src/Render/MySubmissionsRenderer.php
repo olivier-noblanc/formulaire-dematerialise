@@ -464,12 +464,12 @@ final class MySubmissionsRenderer
                 // Acteur réel (done_by) uniquement : la boîte notifiée (email) n'est
                 // jamais promue personne — sans identité, libellé neutre.
                 $actor = $decision['done_by'] ?? '';
-                $by = ($actor !== null && $actor !== '')
+                $by = $actor !== ''
                     ? $html->displayUser($actor)
                     : $html->escape(ValidationHistoryPresenter::UNKNOWN_VALIDATOR);
                 $line .= ' par ' . $by;
                 $stepLabel = $decision['step_label'] ?? '';
-                if ($stepLabel !== '' && $stepLabel !== null) {
+                if ($stepLabel !== '') {
                     $line .= ' (' . $html->escape($stepLabel) . ')';
                 }
                 $lines .= '<span class="sub-tip-line">' . $line . '</span>';

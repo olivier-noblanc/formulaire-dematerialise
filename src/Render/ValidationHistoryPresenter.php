@@ -43,7 +43,7 @@ final class ValidationHistoryPresenter
      * possibles : `valider_etape` (JSON métier) et `validation_step_global`
      * (action d'audit reprise par les exports/écrans).
      *
-     * @param array<mixed> $entry
+     * @param array<string, mixed> $entry
      */
     public static function isGlobal(array $entry): bool
     {
@@ -55,37 +55,12 @@ final class ValidationHistoryPresenter
     }
 
     /**
-     * Vrai si l'entrée est un succès (validation individuelle ou globale).
-     *
-     * @param array<mixed> $entry
-     */
-    public static function isSuccessful(array $entry): bool
-    {
-        $action = $entry['action'] ?? null;
-
-        return (is_string($action) && $action === ValidationAction::Valider->value)
-            || self::isGlobal($entry);
-    }
-
-    /**
-     * Vrai si l'entrée est un refus individuel.
-     *
-     * @param array<mixed> $entry
-     */
-    public static function isRefusal(array $entry): bool
-    {
-        $action = $entry['action'] ?? null;
-
-        return is_string($action) && $action === ValidationAction::Refuser->value;
-    }
-
-    /**
      * Personne authentifiée ayant pris la décision (`done_by`), ou ''.
      *
      * N'est jamais le destinataire de la boîte (`email`) : cette valeur est
      * portée séparément par l'entrée.
      *
-     * @param array<mixed> $entry
+     * @param array<string, mixed> $entry
      */
     public static function actor(array $entry): string
     {
@@ -97,7 +72,7 @@ final class ValidationHistoryPresenter
     /**
      * Libellé d'étape porté par l'entrée, ou ''.
      *
-     * @param array<mixed> $entry
+     * @param array<string, mixed> $entry
      */
     public static function stepLabel(array $entry): string
     {
@@ -109,7 +84,7 @@ final class ValidationHistoryPresenter
     /**
      * Libellé affichable d'une entrée globale (étape réelle ou repli neutre).
      *
-     * @param array<mixed> $entry
+     * @param array<string, mixed> $entry
      */
     public static function globalLabel(array $entry): string
     {
@@ -128,8 +103,8 @@ final class ValidationHistoryPresenter
      * le chemin de validation individuelle. Une entrée globale n'a pas
      * d'email et ne peut donc jamais correspondre.
      *
-     * @param array<mixed> $token
-     * @param list<array<mixed>> $validations
+     * @param array<string, mixed> $token
+     * @param list<array<string, mixed>> $validations
      */
     public static function doneByForToken(array $token, array $validations): string
     {
@@ -181,7 +156,6 @@ final class ValidationHistoryPresenter
      * affichée comme validée (jamais « en attente ») même si ses tokens ont
      * été invalidés avec done_at NULL.
      *
-     * @param mixed $validations
      * @return array<string, array{actor: string|null, closed_at: string}>
      */
     public static function closuresFromValidations(mixed $validations): array

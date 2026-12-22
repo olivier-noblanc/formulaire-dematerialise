@@ -113,14 +113,14 @@ function apply_migration_v51_validator_actor_traceability(PDO $pdo, int $current
      * récupérable depuis une source fiable. `sources` liste les sources
      * réellement interrogées (jamais une boîte fonctionnelle).
      *
-     * @var list<array{table: string, submission_id: string, token_id: string, step_id: string, action: string|null, date: string|null, reason: string, label: string, candidates?: list<string>, sources: list<string>}> $tokenFailures
+     * @var list<array{table: string, submission_id: string, token_id: string, step_id: string, action: string|null, date: string|null, reason: string, label: string, sources: list<string>, candidates: list<string>}> $tokenFailures
      */
     $tokenFailures = [];
     /** @var list<array{table: string, submission_id: string, token_id: string, step_id: string, action: string|null, date: string|null, reason: string, label: string, candidates: list<string>, sources: list<string>}> $tokenAmbiguous */
     $tokenAmbiguous = [];
-    /** @var list<array{table: string, submission_id: string, token_id: string, step_id: string, action: string|null, date: string|null, reason: string, label: string, sources: list<string>}> $tokenActionFailures */
+    /** @var list<array{table: string, submission_id: string, token_id: string, step_id: string, action: string|null, date: string|null, reason: string, label: string, sources: list<string>, candidates: list<string>}> $tokenActionFailures */
     $tokenActionFailures = [];
-    /** @var list<array{table: string, submission_id: string, token_id: string, step_id: string, action: string|null, date: string|null, reason: string, label: string, sources: list<string>}> $incoherentTokens */
+    /** @var list<array{table: string, submission_id: string, token_id: string, step_id: string, action: string|null, date: string|null, reason: string, label: string, sources: list<string>, candidates: list<string>}> $incoherentTokens */
     $incoherentTokens = [];
     /** @var array<string, array{done_by: string, action: string}> $tokenMap */
     $tokenMap = [];
@@ -136,6 +136,7 @@ function apply_migration_v51_validator_actor_traceability(PDO $pdo, int $current
             'date'          => is_string($incoherentRow['done_at'] ?? null) ? $incoherentRow['done_at'] : null,
             'reason'        => 'action sans done_at ou hors liste fermée (valider|refuser|annule)',
             'label'         => (string) $incoherentRow['id'],
+            'candidates'    => [],
             'sources'       => ['tokens.action', 'tokens.done_at'],
         ];
     }
@@ -180,6 +181,7 @@ function apply_migration_v51_validator_actor_traceability(PDO $pdo, int $current
             $tokenFailures[] = $baseBlocker + [
                 'reason' => 'acteur legacy introuvable dans les sources fiables',
                 'label'  => $tokenId,
+                'candidates' => [],
             ];
             continue;
         }
@@ -188,7 +190,7 @@ function apply_migration_v51_validator_actor_traceability(PDO $pdo, int $current
             $tokenAmbiguous[] = $baseBlocker + [
                 'reason'     => 'plusieurs acteurs incompatibles pour la même validation',
                 'label'      => $tokenId . ' (' . implode('|', $candidateActors) . ')',
-                'candidates' => array_values($candidateActors),
+                'candidates' => $candidateActors,
             ];
             continue;
         }
@@ -205,6 +207,7 @@ function apply_migration_v51_validator_actor_traceability(PDO $pdo, int $current
                 $tokenActionFailures[] = $baseBlocker + [
                     'reason' => 'action existante incohérente : ' . $existingAction,
                     'label'  => $tokenId . ' (action existante incohérente : ' . $existingAction . ')',
+                    'candidates' => [],
                 ];
                 continue;
             }
@@ -213,6 +216,7 @@ function apply_migration_v51_validator_actor_traceability(PDO $pdo, int $current
                     'reason' => 'action existante ' . $existingAction . ' ≠ source ' . implode('|', $candidateActions),
                     'label'  => $tokenId . ' (action existante ' . $existingAction
                         . ' ≠ source ' . implode('|', $candidateActions) . ')',
+                    'candidates' => [],
                 ];
                 continue;
             }
@@ -223,6 +227,7 @@ function apply_migration_v51_validator_actor_traceability(PDO $pdo, int $current
             $tokenActionFailures[] = $baseBlocker + [
                 'reason' => 'action non déterminable depuis les sources fiables',
                 'label'  => $tokenId . ' (action non déterminable)',
+                'candidates' => [],
             ];
             continue;
         }
@@ -232,7 +237,7 @@ function apply_migration_v51_validator_actor_traceability(PDO $pdo, int $current
 
     /** @var array<string, string> $validatorUserMap */
     $validatorUserMap = [];
-    /** @var list<array{table: string, submission_id: string, token_id: string, step_id: string, action: string|null, date: string|null, reason: string, label: string, sources: list<string>}> $validatorFailures */
+    /** @var list<array{table: string, submission_id: string, token_id: string, step_id: string, action: string|null, date: string|null, reason: string, label: string, sources: list<string>, candidates: list<string>}> $validatorFailures */
     $validatorFailures = [];
     /** @var list<array{table: string, submission_id: string, token_id: string, step_id: string, action: string|null, date: string|null, reason: string, label: string, candidates: list<string>, sources: list<string>}> $validatorAmbiguous */
     $validatorAmbiguous = [];
@@ -275,6 +280,7 @@ function apply_migration_v51_validator_actor_traceability(PDO $pdo, int $current
             $validatorFailures[] = $validatorBlocker + [
                 'reason' => 'personne réelle introuvable dans les sources fiables',
                 'label'  => $rowId,
+                'candidates' => [],
             ];
             continue;
         }
@@ -283,7 +289,7 @@ function apply_migration_v51_validator_actor_traceability(PDO $pdo, int $current
             $validatorAmbiguous[] = $validatorBlocker + [
                 'reason'     => 'plusieurs personnes incompatibles pour la même saisie',
                 'label'      => $rowId . ' (' . implode('|', $candidateActors) . ')',
-                'candidates' => array_values($candidateActors),
+                'candidates' => $candidateActors,
             ];
             continue;
         }
@@ -292,7 +298,7 @@ function apply_migration_v51_validator_actor_traceability(PDO $pdo, int $current
 
     /** @var array<string, string> $closureActorMap */
     $closureActorMap = [];
-    /** @var list<array{table: string, submission_id: string, token_id: string, step_id: string, action: string|null, date: string|null, reason: string, label: string, sources: list<string>}> $closureFailures */
+    /** @var list<array{table: string, submission_id: string, token_id: string, step_id: string, action: string|null, date: string|null, reason: string, label: string, sources: list<string>, candidates: list<string>}> $closureFailures */
     $closureFailures = [];
     /** @var list<array{table: string, submission_id: string, token_id: string, step_id: string, action: string|null, date: string|null, reason: string, label: string, candidates: list<string>, sources: list<string>}> $closureAmbiguous */
     $closureAmbiguous = [];
@@ -337,6 +343,7 @@ function apply_migration_v51_validator_actor_traceability(PDO $pdo, int $current
             $closureFailures[] = $closureBlocker + [
                 'reason' => 'acteur global introuvable dans les sources fiables',
                 'label'  => $closureId,
+                'candidates' => [],
             ];
             continue;
         }
@@ -345,7 +352,7 @@ function apply_migration_v51_validator_actor_traceability(PDO $pdo, int $current
             $closureAmbiguous[] = $closureBlocker + [
                 'reason'     => 'plusieurs acteurs incompatibles pour la même clôture',
                 'label'      => $closureId . ' (' . implode('|', $candidateActors) . ')',
-                'candidates' => array_values($candidateActors),
+                'candidates' => $candidateActors,
             ];
             continue;
         }
@@ -391,7 +398,7 @@ function apply_migration_v51_validator_actor_traceability(PDO $pdo, int $current
         // Aucune valeur de token ni de secret n'y figure : uniquement des
         // identifiants de lignes et les NOMS des sources interrogées.
         $correlationId = 'v51-' . gmdate('Ymd\THis\Z') . '-' . bin2hex(random_bytes(4));
-        /** @var list<array<string, mixed>> $allBlockers */
+        /** @var list<array{table: string, submission_id: string, token_id: string, step_id: string, action: string|null, date: string|null, reason: string, label: string, sources: list<string>, candidates: list<string>}> $allBlockers */
         $allBlockers = array_merge(
             $tokenFailures,
             $tokenAmbiguous,
@@ -412,15 +419,15 @@ function apply_migration_v51_validator_actor_traceability(PDO $pdo, int $current
         ];
         foreach ($allBlockers as $index => $blocker) {
             $line = 'blocker#' . ($index + 1)
-                . ' table=' . (string) ($blocker['table'] ?? '')
-                . ' submission_id=' . (string) ($blocker['submission_id'] ?? '')
-                . ' token_id=' . (string) ($blocker['token_id'] ?? '')
-                . ' step_id=' . (string) ($blocker['step_id'] ?? '')
-                . ' action=' . (is_string($blocker['action'] ?? null) ? $blocker['action'] : 'null')
-                . ' date=' . (is_string($blocker['date'] ?? null) ? $blocker['date'] : 'null')
-                . ' reason=' . (string) ($blocker['reason'] ?? '')
-                . ' sources=' . (is_array($blocker['sources'] ?? null) ? implode('|', $blocker['sources']) : '');
-            if (is_array($blocker['candidates'] ?? null)) {
+                . ' table=' . $blocker['table']
+                . ' submission_id=' . $blocker['submission_id']
+                . ' token_id=' . $blocker['token_id']
+                . ' step_id=' . $blocker['step_id']
+                . ' action=' . ($blocker['action'] ?? 'null')
+                . ' date=' . ($blocker['date'] ?? 'null')
+                . ' reason=' . $blocker['reason']
+                . ' sources=' . implode('|', $blocker['sources']);
+            if ($blocker['candidates'] !== []) {
                 $line .= ' candidates=' . implode('|', $blocker['candidates']);
             }
             $report[] = $line;
@@ -429,7 +436,8 @@ function apply_migration_v51_validator_actor_traceability(PDO $pdo, int $current
         try {
             error_log(implode("\n", $report));
         } catch (\Throwable $reportError) {
-            // La cause du rapport est conservée comme `previous` de l'exception.
+            // @silent-ok: l'échec du rapport est conservé comme `previous` de
+            // l'exception levée immédiatement après — aucune erreur n'est perdue.
             $previous = $reportError;
         }
         throw new RuntimeException(
