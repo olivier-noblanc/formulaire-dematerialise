@@ -1,5 +1,14 @@
 # Changelog — CircuitDémat
 
+## [10.46.5] — 2026-12-22
+_Résumé : l’administration d’un formulaire permet de définir un collecteur email GLPI distinct des destinataires d’étape._
+
+### ✨ Améliorations
+- **Collecteur email GLPI** (`forms.collector_email`, migration v53) : nouveau bouton `＋ Collecteur email` dans la section Circuit de validation, séparé de `＋ Destinataire`. Affichage dédié avec badge « Collecteur », édition et suppression (actions `save_collector` / `delete_collector`, CSRF, validation email statique, audit).
+- **Garde-fou métier** : le collecteur est stocké hors de `step_recipients` ; il ne reçoit aucun token, aucune relance et aucune validation.
+- **Export/import JSON** : `form.collector_email` validé et conservé au round-trip ; duplication de formulaire copie le collecteur.
+- Documentation de l’interface de données pour l’envoi GLPI : `docs/collecteur-email-glpi.md`.
+
 ## [10.46.4] — 2026-12-22
 _Résumé : tooltip CSS sans JavaScript sur les badges de token du tableau de bord (destinataire, suivi du lien, relances, acteur réel)._
 

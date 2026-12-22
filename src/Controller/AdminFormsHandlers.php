@@ -117,6 +117,8 @@ final class AdminFormsHandlers
             'delete_step'      => AdminStepCrudHandler::handleDeleteStep($get_form_id),
             'add_recipient'    => AdminRecipientHandler::handleAddRecipient($get_form_id),
             'delete_recipient' => AdminRecipientHandler::handleDeleteRecipient($get_form_id),
+            'save_collector'   => AdminRecipientHandler::handleSaveCollectorEmail(),
+            'delete_collector' => AdminRecipientHandler::handleDeleteCollectorEmail(),
             'add_field'        => AdminFieldCrudHandler::handleAddField(),
             'update_field'     => AdminFieldCrudHandler::handleUpdateField(),
             'delete_field'     => AdminFieldCrudHandler::handleDeleteField(),

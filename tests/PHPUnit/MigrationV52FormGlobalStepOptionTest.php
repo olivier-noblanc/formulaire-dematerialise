@@ -14,7 +14,7 @@ use PHPUnit\Framework\TestCase;
  *  - colonne `forms.allow_global_step_validation` INTEGER NOT NULL DEFAULT 0,
  *    CHECK (0/1) ;
  *  - tous les formulaires existants restent à 0 (aucune activation implicite) ;
- *  - la migration est idempotente et `DBM_LATEST_SCHEMA_VERSION` vaut 52.
+ *  - la migration est idempotente et `DBM_LATEST_SCHEMA_VERSION` vaut 53.
  */
 final class MigrationV52FormGlobalStepOptionTest extends TestCase
 {
@@ -101,9 +101,9 @@ final class MigrationV52FormGlobalStepOptionTest extends TestCase
         self::assertSame(1, (int) $pdo->query("SELECT allow_global_step_validation FROM forms WHERE id = 'f2'")->fetchColumn());
     }
 
-    public function testLatestSchemaVersionIs52(): void
+    public function testLatestSchemaVersionIs53(): void
     {
         require_once dirname(__DIR__, 2) . '/classes/DatabaseMigrations.php';
-        self::assertSame(52, \DBM_LATEST_SCHEMA_VERSION);
+        self::assertSame(53, \DBM_LATEST_SCHEMA_VERSION);
     }
 }

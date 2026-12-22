@@ -91,6 +91,63 @@ final class AdminRecipientHandler
     }
 
     /**
+     * Définit l'adresse du collecteur email GLPI au niveau du formulaire.
+     *
+     * Le collecteur n'est jamais un destinataire d'étape : il est stocké dans
+     * `forms.collector_email`, hors de `step_recipients`. Adresse statique
+     * uniquement (aucune référence dynamique {{...}}).
+     *
+     * @return array{error?: string, redirect?: string}
+     */
+    public static function handleSaveCollectorEmail(): array
+    {
+        [$form_id, $err] = AdminFormsHandlers::postFormId();
+        if ($err !== null) {
+            return ['error' => $err];
+        }
+        $email = trim((string) ($_POST['collector_email'] ?? ''));
+        if ($email === '' || $email === '0') {
+            return ['error' => 'L\'adresse du collecteur email est requise.'];
+        }
+        if (RecipientAddress::isDynamic($email) || filter_var($email, FILTER_VALIDATE_EMAIL) === false) {
+            return ['error' => 'L\'adresse du collecteur email "' . \App\Core\App::html()->escape($email) . '" n\'est pas valide. Une adresse email statique est requise (aucune référence dynamique). Format attendu : prenom.nom@' . App::settings()->get('email_domain', 'exemple.invalid')];
+        }
+        try {
+            $repo = App::getInstance()->get(\App\Repository\FormRepository::class);
+            $repo->setCollectorEmail($form_id, $email);
+            App::audit()->log('collector_email_set', 'form:' . $form_id, "Collecteur email $email défini");
+            return ['redirect' => 'index.php?p=admin_forms&form_id=' . urlencode($form_id) . '#collector-email'];
+        } catch (\PDOException $e) {
+            // @silent-ok: fallback returns user-facing error
+            error_log('handleSaveCollectorEmail error: ' . $e->getMessage());
+            return ['error' => 'Une erreur technique est survenue.'];
+        }
+    }
+
+    /**
+     * Retire le collecteur email GLPI du formulaire (efface la colonne).
+     *
+     * @return array{error?: string, redirect?: string}
+     */
+    public static function handleDeleteCollectorEmail(): array
+    {
+        [$form_id, $err] = AdminFormsHandlers::postFormId();
+        if ($err !== null) {
+            return ['error' => $err];
+        }
+        try {
+            $repo = App::getInstance()->get(\App\Repository\FormRepository::class);
+            $repo->setCollectorEmail($form_id, '');
+            App::audit()->log('collector_email_remove', 'form:' . $form_id, 'Collecteur email retiré');
+            return ['redirect' => 'index.php?p=admin_forms&form_id=' . urlencode($form_id) . '#collector-email'];
+        } catch (\PDOException $e) {
+            // @silent-ok: fallback returns user-facing error
+            error_log('handleDeleteCollectorEmail error: ' . $e->getMessage());
+            return ['error' => 'Une erreur technique est survenue.'];
+        }
+    }
+
+    /**
      * @return array{error?: string, redirect?: string}
      */
     public static function handleAddOwner(): array
