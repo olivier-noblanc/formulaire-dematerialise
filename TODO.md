@@ -1,5 +1,11 @@
 # TODO — CircuitDémat
 
+## ✅ v10.46.5 — collecteur email GLPI (2026-12-22)
+- Bouton `＋ Collecteur email` séparé de `＋ Destinataire` (stockage `forms.collector_email`, migration v53).
+- Collecteur hors `step_recipients` : jamais de token, de relance ni de validation.
+- Édition/suppression, validation email statique + CSRF, export/import et duplication.
+- Interface de données documentée dans `docs/collecteur-email-glpi.md` pour l'envoi GLPI (From/Reply-To) à venir.
+
 ## ✅ v10.46.4 — tooltip CSS des badges de token du tableau de bord (2026-12-22)
 | Tâche | Détail |
 |-------|--------|

@@ -261,6 +261,72 @@
         <?php if ((bool) ($steps)): ?>
             <?= new \App\Render\LdapRenderer()->datalist('ldap-recipient-suggestions', '', 300) ?>
         <?php endif; ?>
+
+        <hr class="u-bor-bor-mar">
+
+        <!-- ── Collecteur email GLPI (formulaire, distinct des destinataires d'étape) ── -->
+        <?php $collector_email = (string) ($form['collector_email'] ?? ''); ?>
+        <?php $collector_form_id = (string) ($form['id'] ?? ''); ?>
+        <div class="add-sub-card" id="collector-email">
+            <h4>📥 Collecteur email (GLPI)</h4>
+            <p class="hint">
+                Adresse de collecte rattachée au formulaire. Un collecteur n'est <strong>jamais</strong>
+                un destinataire d'étape : aucun token, aucune relance et aucune validation ne lui sont associés.
+            </p>
+            <?php if ($collector_email !== ''): ?>
+                <div class="recipient-chips">
+                    <span class="recipient-chip">
+                        <?= \App\Core\App::html()->displayUser($collector_email) ?>
+                        <span class="badge badge-info">Collecteur</span>
+                        <form method="POST" class="u-dis-2">
+                            <?= \App\Core\App::security()->csrfField() ?>
+                            <input type="hidden" name="action" value="delete_collector">
+                            <input type="hidden" name="form_id" value="<?= $collector_form_id ?>">
+                            <button type="submit" class="chip-delete" title="Supprimer le collecteur email" data-confirm="Retirer le collecteur email de ce formulaire ?">×</button>
+                        </form>
+                    </span>
+                </div>
+                <details class="u-dis-pos">
+                    <summary class="btn btn-secondary btn-compact-2">✎ Modifier le collecteur email</summary>
+                    <div class="styled-box-13">
+                        <form method="POST">
+                            <?= \App\Core\App::security()->csrfField() ?>
+                            <input type="hidden" name="action" value="save_collector">
+                            <input type="hidden" name="form_id" value="<?= $collector_form_id ?>">
+                            <label class="u-col-dis-fon-mar-2">Adresse email du collecteur <span class="req">*</span></label>
+                            <div class="flex-gap4">
+                                <input type="email" name="collector_email" value="<?= \App\Core\App::html()->escape($collector_email) ?>" required placeholder="ex: collecteur@exemple.invalid" autocomplete="off" class="progress-fill-4 flex-1">
+                            </div>
+                            <span class="hint">Adresse statique uniquement (pas de référence dynamique <code>{{...}}</code>).</span>
+                            <div class="flex-gap4">
+                                <button type="button" class="btn btn-secondary btn-compact-4" data-close-details="details">Annuler</button>
+                                <button type="submit" class="btn btn-primary btn-compact-4">Enregistrer</button>
+                            </div>
+                        </form>
+                    </div>
+                </details>
+            <?php else: ?>
+                <details class="u-dis-pos">
+                    <summary class="btn btn-secondary btn-compact-2">＋ Collecteur email</summary>
+                    <div class="styled-box-13">
+                        <form method="POST">
+                            <?= \App\Core\App::security()->csrfField() ?>
+                            <input type="hidden" name="action" value="save_collector">
+                            <input type="hidden" name="form_id" value="<?= $collector_form_id ?>">
+                            <label class="u-col-dis-fon-mar-2">Adresse email du collecteur <span class="req">*</span></label>
+                            <div class="flex-gap4">
+                                <input type="email" name="collector_email" required placeholder="ex: collecteur@exemple.invalid" autocomplete="off" class="progress-fill-4 flex-1">
+                            </div>
+                            <span class="hint">Adresse statique uniquement (pas de référence dynamique <code>{{...}}</code>).</span>
+                            <div class="flex-gap4">
+                                <button type="button" class="btn btn-secondary btn-compact-4" data-close-details="details">Annuler</button>
+                                <button type="submit" class="btn btn-primary btn-compact-4">Ajouter</button>
+                            </div>
+                        </form>
+                    </div>
+                </details>
+            <?php endif; ?>
+        </div>
     </div>
 </div>
 

@@ -48,6 +48,7 @@ final class AdminImportExportHandler
                 // Option PER-FORM (v52) : exportée pour un round-trip fidèle,
                 // jamais activée implicitement à l'import.
                 'allow_global_step_validation' => (int) ($form_data['allow_global_step_validation'] ?? 0),
+                'collector_email' => (string) ($form_data['collector_email'] ?? ''),
             ],
             'fields' => [],
             'steps' => [],
@@ -235,6 +236,8 @@ final class AdminImportExportHandler
             $relance_max_raw = $form_input['relance_max'] ?? null;
             $relance_delai = is_int($relance_delai_raw) ? $relance_delai_raw : null;
             $relance_max = is_int($relance_max_raw) ? $relance_max_raw : null;
+            $collector_email_raw = $form_input['collector_email'] ?? null;
+            $collector_email = is_string($collector_email_raw) ? trim($collector_email_raw) : '';
 
             $new_id = $repo->create([
                 'label' => $label,
@@ -253,6 +256,7 @@ final class AdminImportExportHandler
                 'allow_global_step_validation' => array_key_exists('allow_global_step_validation', $form_input)
                     ? FormJsonValidator::normalizeFlag($form_input['allow_global_step_validation'])
                     : 0,
+                'collector_email' => $collector_email,
             ]);
 
             $fields_input = $data['fields'] ?? null;

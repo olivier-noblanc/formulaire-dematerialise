@@ -17,22 +17,22 @@ final class FormRepository extends BaseRepository
     use FormFieldsTrait;
     use FormOwnersTrait;
     /**
-     * @return array{id: string, slug: string, label: string, description: string|null, actif: int, created_at: string, deadline_field: string, relance_delai_h: int, relance_max: int, allow_global_step_validation: int}|null
+     * @return array{id: string, slug: string, label: string, description: string|null, actif: int, created_at: string, deadline_field: string, relance_delai_h: int, relance_max: int, allow_global_step_validation: int, collector_email: string}|null
      */
     public function findById(string $id): ?array
     {
-        /** @var array{id: string, slug: string, label: string, description: string|null, actif: int, created_at: string, deadline_field: string, relance_delai_h: int, relance_max: int, allow_global_step_validation: int}|null $result */
-        $result = $this->fetchOne('SELECT id, slug, label, description, actif, created_at, deadline_field, relance_delai_h, relance_max, allow_global_step_validation FROM forms WHERE id = ?', [$id]);
+        /** @var array{id: string, slug: string, label: string, description: string|null, actif: int, created_at: string, deadline_field: string, relance_delai_h: int, relance_max: int, allow_global_step_validation: int, collector_email: string}|null $result */
+        $result = $this->fetchOne('SELECT id, slug, label, description, actif, created_at, deadline_field, relance_delai_h, relance_max, allow_global_step_validation, collector_email FROM forms WHERE id = ?', [$id]);
         return $result;
     }
 
     /**
-     * @return array{id: string, slug: string, label: string, description: string|null, actif: int, created_at: string, deadline_field: string, relance_delai_h: int, relance_max: int}|null
+     * @return array{id: string, slug: string, label: string, description: string|null, actif: int, created_at: string, deadline_field: string, relance_delai_h: int, relance_max: int, allow_global_step_validation: int, collector_email: string}|null
      */
     public function findActiveBySlug(string $slug): ?array
     {
-        /** @var array{id: string, slug: string, label: string, description: string|null, actif: int, created_at: string, deadline_field: string, relance_delai_h: int, relance_max: int}|null $result */
-        $result = $this->fetchOne('SELECT id, slug, label, description, actif, created_at, deadline_field, relance_delai_h, relance_max FROM forms WHERE slug = ? AND actif = 1', [$slug]);
+        /** @var array{id: string, slug: string, label: string, description: string|null, actif: int, created_at: string, deadline_field: string, relance_delai_h: int, relance_max: int, allow_global_step_validation: int, collector_email: string}|null $result */
+        $result = $this->fetchOne('SELECT id, slug, label, description, actif, created_at, deadline_field, relance_delai_h, relance_max, allow_global_step_validation, collector_email FROM forms WHERE slug = ? AND actif = 1', [$slug]);
         return $result;
     }
 
@@ -87,7 +87,7 @@ final class FormRepository extends BaseRepository
     }
 
     /**
-     * @param array{label: string, slug: string, description?: string|null, actif?: int, deadline_field?: string, relance_delai_h?: int|null, relance_max?: int|null, allow_global_step_validation?: int} $data
+     * @param array{label: string, slug: string, description?: string|null, actif?: int, deadline_field?: string, relance_delai_h?: int|null, relance_max?: int|null, allow_global_step_validation?: int, collector_email?: string} $data
      */
     public function create(array $data): string
     {
@@ -100,14 +100,14 @@ final class FormRepository extends BaseRepository
         }
         $id = \generate_uuid();
         $this->execute(
-            "INSERT INTO forms (id, label, slug, description, actif, created_at, deadline_field, relance_delai_h, relance_max, allow_global_step_validation) VALUES (?, ?, ?, ?, ?, datetime('now'), ?, ?, ?, ?)",
-            [$id, $data['label'], $data['slug'], $data['description'] ?? '', $data['actif'] ?? 1, $data['deadline_field'] ?? '', $data['relance_delai_h'] ?? 48, $data['relance_max'] ?? 3, $data['allow_global_step_validation'] ?? 0]
+            "INSERT INTO forms (id, label, slug, description, actif, created_at, deadline_field, relance_delai_h, relance_max, allow_global_step_validation, collector_email) VALUES (?, ?, ?, ?, ?, datetime('now'), ?, ?, ?, ?, ?)",
+            [$id, $data['label'], $data['slug'], $data['description'] ?? '', $data['actif'] ?? 1, $data['deadline_field'] ?? '', $data['relance_delai_h'] ?? 48, $data['relance_max'] ?? 3, $data['allow_global_step_validation'] ?? 0, $data['collector_email'] ?? '']
         );
         return $id;
     }
 
     /**
-     * @param array{label?: string, slug?: string, description?: string|null, actif?: int, deadline_field?: string, relance_delai_h?: int, relance_max?: int, allow_global_step_validation?: int} $data
+     * @param array{label?: string, slug?: string, description?: string|null, actif?: int, deadline_field?: string, relance_delai_h?: int, relance_max?: int, allow_global_step_validation?: int, collector_email?: string} $data
      */
     public function update(string $id, array $data): bool
     {
@@ -118,7 +118,7 @@ final class FormRepository extends BaseRepository
             && !in_array($data['allow_global_step_validation'], [0, 1], true)) {
             throw new \InvalidArgumentException('forms.allow_global_step_validation must be 0 or 1');
         }
-        $allowed = ['label', 'slug', 'description', 'actif', 'deadline_field', 'relance_delai_h', 'relance_max', 'allow_global_step_validation'];
+        $allowed = ['label', 'slug', 'description', 'actif', 'deadline_field', 'relance_delai_h', 'relance_max', 'allow_global_step_validation', 'collector_email'];
         $fields = [];
         $params = [];
         foreach ($data as $key => $value) {
@@ -138,6 +138,17 @@ final class FormRepository extends BaseRepository
     public function setDeadlineField(string $formId, string $deadlineField): bool
     {
         return $this->execute('UPDATE forms SET deadline_field = ? WHERE id = ?', [$deadlineField, $formId]);
+    }
+
+    /**
+     * Définit (ou efface avec une chaîne vide) le collecteur email du formulaire.
+     *
+     * Ce collecteur est stocké hors de `step_recipients` : il ne reçoit
+     * jamais de token, de relance ni de demande de validation.
+     */
+    public function setCollectorEmail(string $formId, string $email): bool
+    {
+        return $this->execute('UPDATE forms SET collector_email = ? WHERE id = ?', [$email, $formId]);
     }
 
     /**
@@ -265,7 +276,7 @@ final class FormRepository extends BaseRepository
     // ── Duplicate ───────────────────────────────────────────────
 
     /**
-     * @param array{id: string, slug: string, label: string, description: string|null, actif: int, created_at: string, deadline_field: string, relance_delai_h: int, relance_max: int, allow_global_step_validation?: int} $srcForm
+     * @param array{id: string, slug: string, label: string, description: string|null, actif: int, created_at: string, deadline_field: string, relance_delai_h: int, relance_max: int, allow_global_step_validation?: int, collector_email?: string} $srcForm
      */
     public function duplicate(string $sourceId, string $newId, string $newLabel, string $newSlug, array $srcForm): void
     {
@@ -273,8 +284,8 @@ final class FormRepository extends BaseRepository
         // copie repartait sinon sur les DEFAULT 48/3 au lieu de la config
         // du formulaire source.
         $this->execute(
-            'INSERT INTO forms (id, slug, label, description, actif, deadline_field, relance_delai_h, relance_max, allow_global_step_validation) VALUES (?, ?, ?, ?, 1, ?, ?, ?, ?)',
-            [$newId, $newSlug, $newLabel, $srcForm['description'], $srcForm['deadline_field'], $srcForm['relance_delai_h'], $srcForm['relance_max'], (int) ($srcForm['allow_global_step_validation'] ?? 0)]
+            'INSERT INTO forms (id, slug, label, description, actif, deadline_field, relance_delai_h, relance_max, allow_global_step_validation, collector_email) VALUES (?, ?, ?, ?, 1, ?, ?, ?, ?, ?)',
+            [$newId, $newSlug, $newLabel, $srcForm['description'], $srcForm['deadline_field'], $srcForm['relance_delai_h'], $srcForm['relance_max'], (int) ($srcForm['allow_global_step_validation'] ?? 0), $srcForm['collector_email'] ?? '']
         );
 
         foreach ($this->getFields($sourceId) as $f) {

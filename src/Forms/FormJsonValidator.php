@@ -69,7 +69,7 @@ final class FormJsonValidator
     /** @var list<string> */
     private const array TOP_LEVEL_KEYS = ['schema_version', 'exported_at', 'form', 'fields', 'steps'];
     /** @var list<string> */
-    private const array FORM_KEYS = ['label', 'slug', 'description', 'actif', 'deadline_field', 'relance_delai_h', 'relance_max', 'allow_global_step_validation'];
+    private const array FORM_KEYS = ['label', 'slug', 'description', 'actif', 'deadline_field', 'relance_delai_h', 'relance_max', 'allow_global_step_validation', 'collector_email'];
     /** @var list<string> */
     private const array FIELD_KEYS = ['label', 'field_type', 'field_name', 'options', 'required', 'ordre', 'card_group', 'hint', 'filled_by', 'validator_step', 'visibility'];
     /** @var list<string> */
@@ -156,6 +156,16 @@ final class FormJsonValidator
             self::validateOptionalIntBound($form, 'relance_max', 0, self::MAX_RELANCE_MAX, 'form', $errors);
             // Option PER-FORM (v52) : 0/1 uniquement, désactivée par défaut.
             self::validateOptionalIntBound($form, 'allow_global_step_validation', 0, 1, 'form', $errors);
+            if (array_key_exists('collector_email', $form) && $form['collector_email'] !== null) {
+                $collector_email = $form['collector_email'];
+                if (!is_string($collector_email)) {
+                    $errors[] = 'form.collector_email doit être une chaîne de caractères (adresse email statique ou vide).';
+                } elseif (strlen($collector_email) > self::MAX_EMAIL_LENGTH) {
+                    $errors[] = 'form.collector_email est trop long. Maximum : ' . self::MAX_EMAIL_LENGTH . ' caractères.';
+                } elseif (trim($collector_email) !== '' && filter_var(trim($collector_email), FILTER_VALIDATE_EMAIL) === false) {
+                    $errors[] = 'form.collector_email doit être une adresse email statique valide (aucune référence dynamique {{...}}).';
+                }
+            }
         }
 
         // ── fields array ────────────────────────────────────────
