@@ -32,6 +32,18 @@ _Résumé : traçabilité de l'acteur validateur réel (schéma v51 fail-fast) e
 - Lots B/C/D non traités : sémantique globale de `done_at` (délégation/régénération), statistiques par personne et export RGPD complet, rattrapage de l'onglet « Mes validations → Traitées ».
 - Aucun backfill permissif : une base legacy sans source fiable doit être corrigée manuellement puis la migration rejouée.
 
+## [10.45.2] — 2026-12-22
+_Résumé : le footer ne crée plus la base SQLite quand `DB_PATH` pointe vers un fichier absent._
+
+### 🐛 Correctifs
+- **Cause racine** : `NavigationRenderer::footer()` appelait `App::db()->getSchemaVersion()` pour un simple affichage. Or SQLite **crée** le fichier à l'ouverture (`new PDO('sqlite:' . DB_PATH)`) : sur une page d'erreur — ou juste avant l'installation — un `DB_PATH` pointant vers un fichier absent faisait apparaître une base vide, avec migrations déclenchées par un rendu de footer.
+- **Correctif minimal** : nouvelle méthode `Database::getSchemaVersionForDisplay()` (déclarée dans `DatabaseInterface`) qui vérifie d'abord l'existence du fichier configuré avant toute connexion, puis délègue à `getSchemaVersion()`. La résolution de chemin est factorisée dans `Database::resolveDbPath()` (source unique, réutilisée par `getTestPdo()`). Le footer l'utilise désormais.
+- **Dégradation neutre** : base absente ou inaccessible → `null` → footer `DB inconnue`, aucun fichier créé. Le chemin normal des requêtes métier et des migrations (`getPdo()`, `getTestPdo()`, `db_migrate()`) est inchangé.
+
+### ✅ Tests
+- `tests/PHPUnit/DatabaseSchemaVersionForDisplayTest.php` : chemin `DB_PATH` absent → `null` **et** aucun fichier créé (base, `-wal`, `-shm`) ; fichier présent → même valeur que `getSchemaVersion()`.
+- `tests/PHPUnit/NavigationRendererFooterTest.php` : le footer n'est plus rendu avant l'ouverture de la base ; nouveau cas « fichier de base absent → `DB inconnue` sans créer le fichier ».
+
 ## [10.45.1] — 2026-12-22
 _Résumé : le footer n'affiche plus une sentinelle technique de `schema_version` comme version de la base._
 

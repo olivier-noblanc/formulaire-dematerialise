@@ -99,10 +99,31 @@ final class Database implements DatabaseInterface
         App::cron()->runLazyCron();
     }
 
+    /**
+     * Chemin du fichier SQLite réellement ouvert par `getPdo()`.
+     *
+     * Source unique de la résolution de chemin : en TEST_MODE la connexion de
+     * test (`$GLOBALS['_test_db_path']`, cf. `getTestPdo()`), sinon `DB_PATH`
+     * avec le repli `DEFAULT_DB_PATH` utilisé partout ailleurs dans le projet.
+     */
+    private function resolveDbPath(): string
+    {
+        /** @phpstan-ignore-next-line booleanAnd.rightAlwaysFalse */
+        if (defined('TEST_MODE') && TEST_MODE) {
+            $testPath = $GLOBALS['_test_db_path'] ?? null;
+
+            return is_string($testPath) && $testPath !== ''
+                ? $testPath
+                : dirname(__DIR__, 2) . '/db/workflow_test.db';
+        }
+
+        return defined('DB_PATH') ? DB_PATH : DEFAULT_DB_PATH;
+    }
+
     private function getTestPdo(): \PDO
     {
         if (!$this->pdoTest instanceof \PDO) {
-            $testDbPath = $GLOBALS['_test_db_path'] ?? dirname(__DIR__, 2) . '/db/workflow_test.db';
+            $testDbPath = $this->resolveDbPath();
             $pdo = new \PDO('sqlite:' . $testDbPath);
             $this->applyConnectionPragmas($pdo);
             $this->pdoTest = $pdo;
@@ -260,6 +281,36 @@ final class Database implements DatabaseInterface
         $stmt = null;
 
         return is_int($version) || is_string($version) ? (int) $version : null;
+    }
+
+    /**
+     * Version applicative du schéma pour affichage (footer), sans effet de bord.
+     *
+     * SQLite **crée** le fichier à l'ouverture : appeler `getSchemaVersion()`
+     * depuis le footer d'une page d'erreur suffisait donc à faire apparaître un
+     * fichier de base vide quand `DB_PATH` pointe vers un chemin absent. Cette
+     * variante vérifie d'abord que le fichier configuré existe (même résolution
+     * que `getPdo()`), puis délègue à `getSchemaVersion()` — qui utilise la
+     * connexion applicative normale, migrations comprises.
+     *
+     * Retourne `null` si la base est absente ou inaccessible : le footer affiche
+     * « DB inconnue » et aucun fichier n'est créé.
+     */
+    public function getSchemaVersionForDisplay(): ?int
+    {
+        $path = $this->resolveDbPath();
+
+        // Jamais de création implicite depuis un simple affichage.
+        if ($path === '' || !is_file($path) || !is_readable($path)) {
+            return null;
+        }
+
+        try {
+            return $this->getSchemaVersion();
+        } catch (\Throwable) {
+            // @silent-ok: libellé informatif du footer — une base illisible ne doit pas casser la page
+            return null;
+        }
     }
 
     // ── Transaction helpers ──────────────────────────────────────

@@ -21,5 +21,15 @@ interface DatabaseInterface
      */
     public function getSchemaVersion(): ?int;
 
+    /**
+     * Version applicative du schéma pour un affichage informatif (footer).
+     *
+     * Contrairement à `getSchemaVersion()`, l'implémentation ne doit **jamais**
+     * créer le fichier de base : si le chemin configuré (`DB_PATH`) pointe vers
+     * un fichier absent ou inaccessible, la méthode retourne `null` sans effet
+     * de bord. La connexion applicative et les migrations ne sont pas modifiées.
+     */
+    public function getSchemaVersionForDisplay(): ?int;
+
     public function release(): void;
 }
