@@ -273,17 +273,4 @@
     </div>
 </div>
 
-<script>
-// Insertion de templates de destinataires dynamiques
-document.addEventListener('click', function (e) {
-    if (e.target.matches('[data-insert-template]')) {
-        const template = e.target.getAttribute('data-insert-template');
-        const details = e.target.closest('details');
-        const input = details?.querySelector('input[name="email"]');
-        if (input) {
-            input.value = template;
-            input.focus();
-        }
-    }
-});
-</script>
+<script src="<?= \App\Core\App::html()->assetUrl(\App\Enum\AssetType::Js, 'admin-forms') ?>" nonce="<?= \App\Core\App::security()->getScriptNonce() ?>"></script>
