@@ -47,6 +47,12 @@ Le deploy sur IIS prod utilise `update.ps1` qui :
 1. Télécharge la dernière version depuis GitHub
 2. Lance lint + tests fonctionnels (pas PHPStan — outil dev)
 3. Rollback automatique si la gate échoue
+4. Exclut du webroot et des sauvegardes `docs/superpowers/`, `.superpowers/` et `*.php.txt`
+   (les `docs/screenshots/` runtime restent déployés)
+
+Le job CI `deploy-artifacts` (`php scripts/check_deploy_artifacts.php`) vérifie
+que ces exclusions sont câblées dans `update.ps1` et qu'aucun `*.php.txt` suivi
+sous `docs/` ne redevient déployable.
 
 ```powershell
 .\update.ps1

@@ -86,6 +86,23 @@ jobs:
         # migration v47 ; ce garde bloque toute duplication silencieuse.
         run: php scripts/check_form_field_groups.php
 
+  # ── Garde artefacts de déploiement IIS ───────────────────────
+  # update.ps1 exclut docs/superpowers/ (plans/specs/artefacts *.php.txt
+  # archivés dans git) et .superpowers/ de la copie vers le webroot et des
+  # sauvegardes, sans exclure docs/screenshots (ressource runtime). Ce contrôle
+  # échoue si un *.php.txt suivi sous docs/ redevenait déployable vers IIS.
+  deploy-artifacts:
+    name: Artefacts de déploiement (IIS)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.5'
+          coverage: none
+      - name: Vérifier les exclusions de déploiement (update.ps1)
+        run: php scripts/check_deploy_artifacts.php
+
   # ── Analyse statique ─────────────────────────────────────────
   phpstan:
     name: PHPStan (level 8)
