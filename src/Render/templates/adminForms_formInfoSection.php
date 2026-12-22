@@ -37,6 +37,13 @@
                         <input type="checkbox" name="actif" <?= $form['actif'] ? 'checked' : '' ?>> Formulaire actif
                     </label>
                 </div>
+                <div class="field full-width">
+                    <label class="checkbox-label">
+                        <input type="hidden" name="allow_global_step_validation_present" value="1">
+                        <input type="checkbox" name="allow_global_step_validation" value="1" <?= ((int) ($form['allow_global_step_validation'] ?? 0) === 1) ? 'checked' : '' ?>> Autoriser la validation globale d'étape
+                    </label>
+                    <span class="hint">Désactivée par défaut. Une fois activée, un validateur peut clôturer l'étape pour tous ses destinataires (étapes à deux destinataires minimum).</span>
+                </div>
             </div>
             <button type="submit" class="btn btn-primary">Enregistrer</button>
         </form>

@@ -95,10 +95,13 @@ abstract class Base extends TestCase
         $doneAt = $doneAtOffset !== null ? gmdate('Y-m-d H:i:s', strtotime($doneAtOffset) ?: time()) : null;
         $expiresAt = gmdate('Y-m-d H:i:s', strtotime($expiresInOffset) ?: time());
         $invalidatedAt = $invalidatedAtOffset !== null ? gmdate('Y-m-d H:i:s', strtotime($invalidatedAtOffset) ?: time()) : null;
+        // v51 : tout token traité porte un acteur et une action.
+        $doneAction = $doneAt !== null ? 'valider' : null;
+        $doneBy = $doneAt !== null ? 'fixture@test.invalid' : null;
         $this->pdo->prepare(
-            "INSERT INTO tokens (id, submission_id, step_id, email, token, sent_at, done_at, expires_at, invalidated_at)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)"
-        )->execute([$tokenId, $submissionId, $stepId, $email, $tokenVal, $sentAt, $doneAt, $expiresAt, $invalidatedAt]);
+            "INSERT INTO tokens (id, submission_id, step_id, email, token, sent_at, done_at, action, done_by, expires_at, invalidated_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+        )->execute([$tokenId, $submissionId, $stepId, $email, $tokenVal, $sentAt, $doneAt, $doneAction, $doneBy, $expiresAt, $invalidatedAt]);
         $this->createdIds['tokens'][] = $tokenId;
         return $tokenId;
     }

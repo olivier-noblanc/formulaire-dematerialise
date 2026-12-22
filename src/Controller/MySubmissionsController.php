@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace App\Controller;
 
 use App\Core\App;
+use App\Enum\SubmissionField;
 use App\Enum\SubmissionStatus;
+use App\Render\ValidationHistoryPresenter;
 
 /**
  * Contrôleur de la page "Mes demandes" pour l'agent connecté.
@@ -40,6 +42,8 @@ final class MySubmissionsController extends BaseController
 
         $workflowStepsByForm = [];
         $tokensBySub = [];
+        /** @var array<string, array<string, array{actor: string|null, closed_at: string}>> $closuresBySub */
+        $closuresBySub = [];
         if ($submissions !== []) {
             $formIds = array_values(array_unique(array_column($submissions, 'form_id')));
             if ($formIds !== []) {
@@ -48,6 +52,7 @@ final class MySubmissionsController extends BaseController
 
             $subIds = array_column($submissions, 'id');
             $tokensBySub = $this->tokenRepo->findBySubmissionIds($subIds);
+            $closuresBySub = $this->tokenRepo->findStepClosuresBySubmissionIds($subIds);
         }
 
         foreach ($submissions as &$sub) {
@@ -60,12 +65,31 @@ final class MySubmissionsController extends BaseController
                 $tokensByStep[$tok['step_id']][] = $tok;
             }
 
+            // Clôtures globales : source durable (workflow_step_closures) et
+            // repli sur data.validations (scope=global) si la ligne manque.
+            $data = json_decode((string) ($sub['data'] ?? ''), true);
+            $globalFromData = ValidationHistoryPresenter::closuresFromValidations(
+                is_array($data) ? ($data[SubmissionField::VALIDATIONS->value] ?? null) : null,
+            );
+            $stepClosures = ($closuresBySub[$sid] ?? []) + $globalFromData;
+
             foreach ($sub['workflow_steps'] as &$ws) {
                 $stepId = $ws['step_id'];
                 // Tokens de l'étape exposés tels quels : le rendu en dérive un
                 // tooltip (envoi, relances, réponse) sans requête
                 // supplémentaire — même forme que renderWorkflowDiagram.
                 $ws['tokens'] = $tokensByStep[$stepId] ?? [];
+                $stepClosure = $stepClosures[$stepId] ?? null;
+                if ($stepClosure !== null) {
+                    // Les tokens de l'étape ont été invalidés (done_at NULL) :
+                    // l'étape reste validée grâce au verrou global.
+                    $closureActor = is_string($stepClosure['actor'] ?? null) ? trim($stepClosure['actor']) : '';
+                    $ws['step_status'] = 'validated';
+                    $ws['step_detail'] = $closureActor !== ''
+                        ? 'Validation globale — ' . App::html()->displayUser($closureActor)
+                        : 'Validation globale';
+                    continue;
+                }
                 if (!isset($tokensByStep[$stepId])) {
                     $ws['step_status'] = 'upcoming';
                     $ws['step_detail'] = '';

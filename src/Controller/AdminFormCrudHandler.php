@@ -73,8 +73,20 @@ final class AdminFormCrudHandler
                 $data['relance_delai_h'] = $relance_delai_h;
                 $data['relance_max'] = $relance_max;
             }
+            // Option de formulaire : validation globale d'étape. Le marqueur
+            // caché évite d'écraser la valeur quand un autre formulaire POST
+            // (relances, import…) ne porte pas la case. Case absente = 0.
+            $globalFlagPosted = isset($_POST['allow_global_step_validation_present']);
+            $globalFlag = isset($_POST['allow_global_step_validation']) ? 1 : 0;
+            if ($globalFlagPosted) {
+                $data['allow_global_step_validation'] = $globalFlag;
+            }
             $repo->update($form_id, $data);
-            App::audit()->log('form_update', 'form:' . $form_id, "Formulaire '$label' mis à jour");
+            $auditDetail = "Formulaire '$label' mis à jour";
+            if ($globalFlagPosted) {
+                $auditDetail .= ';allow_global_step_validation=' . $globalFlag;
+            }
+            App::audit()->log('form_update', 'form:' . $form_id, $auditDetail);
             return ['redirect' => 'index.php?p=admin_forms&form_id=' . urlencode($form_id)];
         } catch (\PDOException $e) {
             // @silent-ok: fallback returns user-facing error

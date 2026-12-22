@@ -176,14 +176,18 @@ final class ValidateTokenBasicTest extends Base
         self::assertArrayHasKey('message', $result);
     }
 
-    public function testValidateTokenValiderWithEmptyDoneBy(): void
+    public function testValidateTokenResolvesActorFromAuthenticatedContextWhenNoneProvided(): void
     {
         [$formId, $stepId] = $this->createTestForm();
         $subId = $this->createTestSubmission($formId);
         [, $tokenVal] = $this->createTestToken($subId, $stepId);
 
         $result = $this->workflow->validateToken($tokenVal, 'valider', 'OK', '');
-        self::assertSame('ok', $result['status']);
+        self::assertSame('ok', $result['status'], 'L\'acteur est résolu depuis le contexte authentifié, jamais laissé vide.');
+
+        $check = $this->db->getPdo()->prepare('SELECT done_by FROM tokens WHERE token = ?');
+        $check->execute([$tokenVal]);
+        self::assertSame('testeur@e2e.test', $check->fetchColumn(), 'tokens.done_by est obligatoire pour un token traité.');
     }
 
     public function testValidateTokenRefuseReturnsOk(): void

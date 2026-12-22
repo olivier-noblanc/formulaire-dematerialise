@@ -186,11 +186,17 @@ trait SubmissionValidatorDataTrait
         ?string $stepId,
         ?string $stepLabel,
         ?string $filledByEmail,
-        ?string $tokenId
+        ?string $tokenId,
+        ?string $filledByUser
     ): bool {
+        $filledByUser = trim((string) $filledByUser);
+        if ($filledByUser === '') {
+            throw new \InvalidArgumentException('filled_by_user est obligatoire pour une donnée validator.');
+        }
+
         $sql = 'INSERT INTO submission_validator_data
-            (id, submission_id, field_name, field_label, field_type, value, filled_by, filled_at, step_id, step_label, filled_by_email, token_id)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            (id, submission_id, field_name, field_label, field_type, value, filled_by, filled_at, step_id, step_label, filled_by_email, token_id, filled_by_user)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             ON CONFLICT(submission_id, field_name) DO UPDATE SET
                 value = excluded.value,
                 field_label = excluded.field_label,
@@ -200,10 +206,11 @@ trait SubmissionValidatorDataTrait
                 step_id = excluded.step_id,
                 step_label = excluded.step_label,
                 filled_by_email = excluded.filled_by_email,
-                token_id = excluded.token_id';
+                token_id = excluded.token_id,
+                filled_by_user = excluded.filled_by_user';
         return $this->execute($sql, [
             $id, $submissionId, $fieldName, $fieldLabel, $fieldType,
-            $value, $filledBy, $filledAt, $stepId, $stepLabel, $filledByEmail, $tokenId,
+            $value, $filledBy, $filledAt, $stepId, $stepLabel, $filledByEmail, $tokenId, $filledByUser,
         ]);
     }
 

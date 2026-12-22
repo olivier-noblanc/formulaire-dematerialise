@@ -10,6 +10,7 @@ final class ValidateStepGloballyTest extends Base
     public function testValidBearerGloballyClosesMultiRecipientStepAndInvalidatesEveryToken(): void
     {
         [$formId, $stepId] = $this->createTestForm();
+        $this->allowGlobalStepValidation($formId);
         $this->addRecipient($stepId, 'second-validator@test.com');
         $subId = $this->createTestSubmission($formId);
         [, $token] = $this->createTestToken($subId, $stepId);
@@ -42,6 +43,7 @@ final class ValidateStepGloballyTest extends Base
     public function testInvalidExpiredDoneAndClosedBearersAreRejected(): void
     {
         [$formId, $stepId] = $this->createTestForm();
+        $this->allowGlobalStepValidation($formId);
         $this->addRecipient($stepId, 'second-validator@test.com');
 
         $subId = $this->createTestSubmission($formId);
@@ -67,6 +69,7 @@ final class ValidateStepGloballyTest extends Base
     public function testGlobalValidationIsOnlyAvailableForMultipleRecipientsAndIsIdempotent(): void
     {
         [$formId, $stepId] = $this->createTestForm();
+        $this->allowGlobalStepValidation($formId);
         $subId = $this->createTestSubmission($formId);
         [, $token] = $this->createTestToken($subId, $stepId);
 
@@ -91,6 +94,7 @@ final class ValidateStepGloballyTest extends Base
     public function testGlobalValidationRejectsFreshlyClosedSubmissionWithoutAnyWrite(): void
     {
         [$formId, $stepId] = $this->createTestForm();
+        $this->allowGlobalStepValidation($formId);
         $this->addRecipient($stepId, 'second-validator@test.com');
         $subId = $this->createTestSubmission($formId);
         [, $token] = $this->createTestToken($subId, $stepId);
@@ -125,6 +129,7 @@ final class ValidateStepGloballyTest extends Base
     public function testGlobalValidationPersistsNestedAdvanceNotificationsIdempotentlyAndRollsBack(): void
     {
         [$formId, $stepId] = $this->createTestForm();
+        $this->allowGlobalStepValidation($formId);
         $this->addRecipient($stepId, 'second-validator@test.com');
         $nextStepId = $this->createWorkflowStep($formId, 2, 'Second validation', 'next-validator@test.com');
         $thirdStepId = $this->createWorkflowStep($formId, 3, 'Third validation', 'third-validator@test.com');
@@ -165,23 +170,6 @@ final class ValidateStepGloballyTest extends Base
             }
             $pdo->exec('DROP TABLE IF EXISTS test_outbox_insert_failure_guard');
         }
-    }
-
-    /** @return array<string, mixed> */
-    private function submissionData(string $submissionId): array
-    {
-        $stmt = $this->db->getPdo()->prepare('SELECT data FROM submissions WHERE id = ?');
-        $stmt->execute([$submissionId]);
-        /** @var array<string, mixed> $data */
-        $data = json_decode((string) $stmt->fetchColumn(), true, 512, JSON_THROW_ON_ERROR);
-        return $data;
-    }
-
-    private function addRecipient(string $stepId, string $email): void
-    {
-        $id = \generate_uuid();
-        $this->db->getPdo()->prepare('INSERT INTO step_recipients (id, step_id, email) VALUES (?, ?, ?)')->execute([$id, $stepId, $email]);
-        $this->createdIds['step_recipients'][] = $id;
     }
 
     private function createWorkflowStep(string $formId, int $ordre, string $label, string $email): string

@@ -312,7 +312,7 @@ test('validate_token() valide un token et avance le workflow', function() use ($
     $token = $token_row->fetchColumn();
     if (!$token) return 'Pas de token à valider';
     
-    $result = \App\Core\App::workflow()->validateToken($token);
+    $result = \App\Core\App::workflow()->validateToken($token, 'valider', '', 'cli-test@test.invalid');
     return $result['status'] === 'ok' ? true : "Status: " . $result['status'];
 });
 
@@ -349,7 +349,7 @@ test('Soumission refusée : status passe à "refuse"', function() use ($pdo, $on
     
     if ($token) {
         // Simuler un refus via validate_token avec motif
-        $result = \App\Core\App::workflow()->validateToken($token, 'refuser', 'Motif de test');
+        $result = \App\Core\App::workflow()->validateToken($token, 'refuser', 'Motif de test', 'cli-test@test.invalid');
         // Vérifier le statut
         $status = $pdo->prepare("SELECT status FROM submissions WHERE id = ?");
         $status->execute([$sid]);

@@ -97,8 +97,19 @@ final class ValidateController extends BaseController
                         }
                     }
 
-                    if (!isset($error)) {
-                        $done_by = $this->auth->getUser();
+                    $done_by = $this->auth->getActorContext();
+
+                    if (!isset($error) && $done_by === null) {
+                        // v51 — aucun token traité sans acteur réel : toute
+                        // validation (individuelle ou globale) est refusée.
+                        $error = 'Identité utilisateur introuvable : la validation ne peut pas être enregistrée.';
+                        /** @phpstan-ignore-next-line if.alwaysTrue */
+                        if (TEST_MODE) {
+                            test_json_response(['error' => $error, 'action' => $action]);
+                        }
+                    }
+
+                    if (!isset($error) && $done_by !== null) {
                         if ($action === ValidationAction::ValiderEtape->value) {
                             // Validation globale : clôt l'étape pour TOUS ses destinataires
                             // via le verrou durable (workflow_step_closures), sans collecte
@@ -159,7 +170,8 @@ final class ValidateController extends BaseController
                                                     $step_id,
                                                     null,
                                                     $token_ctx['email'] ?? null,
-                                                    $token_ctx['id'] ?? null
+                                                    $token_ctx['id'] ?? null,
+                                                    $done_by
                                                 );
                                             } else {
                                                 App::validatorData()->deleteValidatorData($subm_id, $fname);
@@ -171,7 +183,8 @@ final class ValidateController extends BaseController
                                 $error = $result['status'] === ValidationResultStatus::INVALID->value ? 'Lien invalide ou expiré.'
                                          : ($result['status'] === ValidationResultStatus::ALREADY_DONE->value ? 'Cette tâche a déjà été traitée.'
                                          : ($result['status'] === ValidationResultStatus::CLOSED->value ? 'Le workflow est déjà terminé.'
-                                         : ($result['status'] === ValidationResultStatus::EXPIRED->value ? 'Ce lien a expiré.' : 'Erreur inconnue.')));
+                                         : ($result['status'] === ValidationResultStatus::EXPIRED->value ? 'Ce lien a expiré.'
+                                         : ($result['status'] === 'actor_required' ? 'Identité utilisateur introuvable : la validation ne peut pas être enregistrée.' : 'Erreur inconnue.'))));
                             }
                         }
                     }
@@ -260,6 +273,11 @@ final class ValidateController extends BaseController
             $form_id = (string) ($rdata['form_id'] ?? '');
             $step_id = $rdata['step_id'] ?? null;
             $subm_id = (string) ($rdata['submission_id'] ?? '');
+            // Option PER-FORM : la validation globale n'est proposée que si
+            // l'admin l'a explicitement activée (défaut 0 pour tous).
+            $form_row = $this->formRepo->findById($form_id);
+            $rdata['allow_global_step_validation'] = (int) ($form_row['allow_global_step_validation'] ?? 0);
+            $result['data'] = $rdata;
 
             $all_wf_steps = $this->formRepo->getWorkflowStepsWithTokens($form_id, $subm_id);
 
@@ -357,6 +375,14 @@ final class ValidateController extends BaseController
             'already_done', 'invalidated' => [ValidationResultStatus::ALREADY_DONE->value, 'Cette tâche a déjà été traitée.'],
             'expired' => [ValidationResultStatus::EXPIRED->value, 'Ce lien a expiré.'],
             'closed' => [ValidationResultStatus::CLOSED->value, 'Le workflow est déjà terminé.'],
+            'actor_required' => [
+                ValidationResultStatus::INVALID->value,
+                'Identité utilisateur introuvable : la validation globale ne peut pas être enregistrée.',
+            ],
+            'global_disabled' => [
+                ValidationResultStatus::INVALID->value,
+                'La validation globale d\'étape n\'est pas activée pour ce formulaire.',
+            ],
             default => [ValidationResultStatus::INVALID->value, 'Lien invalide ou expiré.'],
         };
     }

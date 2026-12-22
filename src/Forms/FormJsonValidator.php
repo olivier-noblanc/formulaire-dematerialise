@@ -69,7 +69,7 @@ final class FormJsonValidator
     /** @var list<string> */
     private const array TOP_LEVEL_KEYS = ['schema_version', 'exported_at', 'form', 'fields', 'steps'];
     /** @var list<string> */
-    private const array FORM_KEYS = ['label', 'slug', 'description', 'actif', 'deadline_field', 'relance_delai_h', 'relance_max'];
+    private const array FORM_KEYS = ['label', 'slug', 'description', 'actif', 'deadline_field', 'relance_delai_h', 'relance_max', 'allow_global_step_validation'];
     /** @var list<string> */
     private const array FIELD_KEYS = ['label', 'field_type', 'field_name', 'options', 'required', 'ordre', 'card_group', 'hint', 'filled_by', 'validator_step', 'visibility'];
     /** @var list<string> */
@@ -154,6 +154,8 @@ final class FormJsonValidator
             }
             self::validateOptionalIntBound($form, 'relance_delai_h', self::MIN_RELANCE_DELAI_H, self::MAX_RELANCE_DELAI_H, 'form', $errors);
             self::validateOptionalIntBound($form, 'relance_max', 0, self::MAX_RELANCE_MAX, 'form', $errors);
+            // Option PER-FORM (v52) : 0/1 uniquement, désactivée par défaut.
+            self::validateOptionalIntBound($form, 'allow_global_step_validation', 0, 1, 'form', $errors);
         }
 
         // ── fields array ────────────────────────────────────────

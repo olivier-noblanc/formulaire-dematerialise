@@ -84,6 +84,27 @@ final class AuthService implements AuthInterface
     }
 
     /**
+     * Identité authentifiée à mémoriser comme **contexte** d'une action
+     * (validation, refus, saisie de champ validateur).
+     *
+     * Distincte de `getUser()` : ne remplace aucun appel existant et ne sert
+     * JAMAIS à autoriser ou refuser une action. Un `null` signifie « contexte
+     * non identifié » (cron, requête sans session, utilisateur hors format
+     * email) : la valeur vide n'est jamais persistée, et l'identité n'est
+     * jamais comparée à l'adresse de la boîte fonctionnelle destinataire du
+     * token.
+     *
+     * Le persona actif reste inclus, comme dans getUser() : l'acteur enregistré
+     * est celui dont l'identité est présentée à l'écran.
+     */
+    public function getActorContext(): ?string
+    {
+        $user = strtolower(trim($this->getUser()));
+
+        return $user !== '' && filter_var($user, FILTER_VALIDATE_EMAIL) !== false ? $user : null;
+    }
+
+    /**
      * Récupère l'utilisateur RÉEL (sans persona) — pour is_admin_user().
      */
     private function getRealUser(): string

@@ -15,7 +15,7 @@ final readonly class SubmissionViewContext
     /**
      * @param array{form_label: string, submitted_by: string, submitted_at: string, closed_at?: string|null}|array<empty, empty> $sub
      * @param array<string, mixed>                                             $data
-     * @param list<array{step_status: string, step_label: string, ordre: int, tokens: list<array>}> $workflow_steps
+     * @param list<array{step_id?: string, step_status: string, step_label: string, ordre: int, tokens: list<array>}> $workflow_steps
      * @param list<array>                                                      $all_tokens
      * @param array<string, mixed>                                             $dl_info
      * @param array<string, array{card_group?: string, label?: string}>        $field_info

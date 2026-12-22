@@ -163,7 +163,7 @@ final class ValidatorDataServiceTest extends TestCase
             ->execute([$subId, $formId]);
 
         // Save validator data
-        $this->service->saveValidatorData($subId, $fieldName, 'Approuvé', 'validator');
+        $this->service->saveValidatorData($subId, $fieldName, 'Approuvé', 'validator', null, null, null, null, 'fixture@test.invalid');
 
         // Retrieve it
         $result = $this->service->getSubmissionValidatorData($subId);
@@ -196,7 +196,7 @@ final class ValidatorDataServiceTest extends TestCase
             ->execute([$subId, $formId]);
 
         // Save data → total=1, filled=1, complet=true
-        $this->service->saveValidatorData($subId, $fieldName, 'Favorable', 'validator');
+        $this->service->saveValidatorData($subId, $fieldName, 'Favorable', 'validator', null, null, null, null, 'fixture@test.invalid');
 
         $result = $this->service->getValidatorStatusBatch([
             ['id' => $subId, 'form_id' => $formId],

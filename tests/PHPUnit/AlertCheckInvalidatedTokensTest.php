@@ -225,8 +225,8 @@ final class AlertCheckInvalidatedTokensTest extends TestCase
 
         foreach ($tokens as $t) {
             $pdo->prepare(
-                "INSERT INTO tokens (id, submission_id, step_id, email, token, sent_at, done_at, invalidated_at, expires_at)
-                 VALUES (?, ?, ?, ?, ?, datetime('now'), ?, ?, datetime('now', '+30 days'))"
+                "INSERT INTO tokens (id, submission_id, step_id, email, token, sent_at, done_at, action, done_by, invalidated_at, expires_at)
+                 VALUES (?, ?, ?, ?, ?, datetime('now'), ?, ?, ?, ?, datetime('now', '+30 days'))"
             )->execute([
                 generate_uuid(),
                 $this->submissionId,
@@ -234,6 +234,8 @@ final class AlertCheckInvalidatedTokensTest extends TestCase
                 (string) ($t['email'] ?? ''),
                 generate_token(),
                 !empty($t['done']) ? gmdate('Y-m-d H:i:s') : null,
+                !empty($t['done']) ? 'valider' : null,
+                !empty($t['done']) ? 'fixture@test.invalid' : null,
                 !empty($t['invalidated']) ? gmdate('Y-m-d H:i:s') : null,
             ]);
         }

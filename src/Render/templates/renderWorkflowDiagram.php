@@ -2,10 +2,23 @@
 
 declare(strict_types=1);
 
+use App\Enum\SubmissionStatus;
+use App\Render\ValidationHistoryPresenter;
+
+$step_closures = is_array($step_closures ?? null) ? $step_closures : [];
+
 $steps_html = '';
 foreach ($workflow_steps as $i => $ws) {
-    $step_cls = (string) ($ws['step_status'] ?? 'upcoming');
-    if ($status === \App\Enum\SubmissionStatus::Refuse->value && ($ws['step_status'] ?? '') === 'current') {
+    $step_id    = (string) ($ws['step_id'] ?? '');
+    $closure    = $step_id !== '' && isset($step_closures[$step_id]) ? $step_closures[$step_id] : null;
+    $step_cls   = (string) ($ws['step_status'] ?? 'upcoming');
+
+    // Une clôture globale est un état validé durable : les tokens de l'étape
+    // ont été invalidés (done_at NULL), le statut ne doit pas retomber sur
+    // « en attente » ni sur l'état courant.
+    if ($closure !== null) {
+        $step_cls = 'validated';
+    } elseif ($status === SubmissionStatus::Refuse->value && ($ws['step_status'] ?? '') === 'current') {
         $step_cls = 'refused';
     }
 
@@ -16,7 +29,24 @@ foreach ($workflow_steps as $i => $ws) {
     $tokens     = $ws['tokens'] ?? [];
 
     $validators_html = '';
-    if ($tokens !== [] && $tokens !== null) {
+    if ($closure !== null) {
+        $html         = \App\Core\App::html();
+        $closure_lines = $html->globalClosureLines(
+            is_string($closure['closed_at'] ?? null) ? $closure['closed_at'] : null,
+            is_string($closure['actor'] ?? null) ? $closure['actor'] : null,
+        );
+        $title_attr   = ' title="' . $html->escape(implode(' — ', $closure_lines)) . '"';
+        $actor        = is_string($closure['actor'] ?? null) ? trim($closure['actor']) : '';
+        $actor_html   = $actor !== ''
+            ? $html->displayUser($actor)
+            : $html->escape(ValidationHistoryPresenter::UNKNOWN_ACTOR);
+        $validators_html = <<<HTML
+                              <div class="wf-validator-item">
+                                <span class="wf-check" aria-hidden="true"{$title_attr}>✓</span>
+                                <span>Validation globale — {$actor_html}</span>
+                              </div>
+                HTML;
+    } elseif ($tokens !== [] && $tokens !== null) {
         foreach ($tokens as $token_index => $token) {
             $html         = \App\Core\App::html();
             $email        = $html->displayUser((string) ($token['email'] ?? ''));

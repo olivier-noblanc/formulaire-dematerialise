@@ -77,7 +77,7 @@ final class MigrationV50WorkflowNotificationsTest extends TestCase
     {
         $pdo = $this->migratedPdo();
 
-        self::assertSame(50, (int) $pdo->query('SELECT MAX(version) FROM schema_version')->fetchColumn());
+        self::assertSame(\DBM_LATEST_SCHEMA_VERSION, (int) $pdo->query('SELECT MAX(version) FROM schema_version')->fetchColumn());
 
         $columns = $pdo->query('PRAGMA table_info(workflow_notifications)')->fetchAll(PDO::FETCH_ASSOC);
         self::assertNotSame([], $columns, 'La table workflow_notifications doit exister après migration.');

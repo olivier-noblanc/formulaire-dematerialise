@@ -1,4 +1,20 @@
 # TODO — CircuitDémat
+
+## ✅ v10.46.0 — acteur réel et option de validation globale (2026-12-22)
+| Tâche | Détail |
+|-------|--------|
+| ✅ Fait | Schéma v51 : `tokens.done_by` obligatoire pour tout token traité (action ∈ valider/refuser/annule), `submission_validator_data.filled_by_user` NOT NULL, `workflow_step_closures.actor` NOT NULL ; reconstruction SQLite + index + `foreign_key_check`. |
+| ✅ Fait | Migration v51 fail-fast : rapport `error_log` détaillé avant exception (corrélation, `schema_version`, table, `submission_id`/`token_id`/`step_id`, action, date, sources, blockers) ; backfill uniquement depuis `validations[].done_by`, `audit_log(token_regenerate)` et `workflow_step_closures.actor` ; aucun repli boîte fonctionnelle. |
+| ✅ Fait | Persistance de l'acteur : `getActorContext()`, `markDoneByTokenValue()` (action + acteur obligatoires, CAS), `markDoneAndInvalidatedById()`, `tryInvalidateForDelegation()`, clôture globale avec acteur obligatoire. |
+| ✅ Fait | Affichage : historique fusionné individu/global, `sub-tip-meta` avec « Traité par », `wf-check` conservé malgré tokens invalidés, badges dashboard « Destinée à / Validée par », aucun token brut. |
+| ✅ Fait | Schéma v52 : `forms.allow_global_step_validation` NOT NULL DEFAULT 0 CHECK 0/1 (ALTER idempotent, tous les formulaires existants à 0). |
+| ✅ Fait | Configuration admin du formulaire : case explicite + marqueur, CSRF (formulaire existant), audit `form_update`, export/import JSON. |
+| ✅ Fait | Rendu : bouton « Valider pour toute l'étape » seulement si option activée ET étape multi-destinataires. Serveur : `global_disabled` déterministe sinon, y compris appel manuel ; validation individuelle inchangée. |
+| ✅ Fait | Tests CI : migration v51/v52, autorisation serveur (`GlobalStepValidationOptionTest`), visibilité UI (`ValidateRendererGlobalOptionTest`), badges dashboard, historique ; fixtures `CssCoverageTest`/`ValidateStepGloballyTest` alignées. Aucun PHPUnit local (validation CI). |
+| ✅ Fait | Revue Codex PR #37 (P1/P2) : backfill `token_delegate`, tolérance ±2 s sur `validations[].date` (ambiguïté bloquante), badge global sans token restant, acteur d'annulation via `email` (jamais pour valider/refuser), duplication conservant `allow_global_step_validation`, callers legacy `saveValidatorData()` avec acteur fixture. Tests dédiés ajoutés. |
+| ⏳ Reste | Lots B/C/D : sémantique globale de `done_at`, statistiques par personne, export RGPD complet, onglet « Mes validations → Traitées » basé sur `done_by`, événement d'audit `validation_step_individual`. |
+| ⚠️ Pré-vol prod | Sauvegarde de la base avant migration ; vérifier qu'aucun token traité legacy n'est sans source fiable (sinon la migration v51 refuse et journalise le rapport). |
+
 ## 🚧 v10.44.0 — propagation des destinataires d’étape aux demandes en cours (2026-12-21)
 | Tâche | Détail |
 |-------|--------|
@@ -1008,4 +1024,4 @@ Exclusions légitimes : templates email (MailService, TokenService, etc.) — le
 
 ---
 
-_Dernière mise à jour : 2026-09-18 (Audit robustesse P1-C → P2-E — sauvegarde sidecars WAL/SHA-256, claim atomique alerte, TOCTOU suppression, snapshot export, stats/UTC, migration v40 Paris→UTC ; PHPUnit 1723 tests / 5793 assertions 0 échec, PHPStan projet + tests + no-silent-catch 0 erreur, Rector dry-run OK, Deptrac 0 violation ; CI run 35350411657 16/16 verts + CSP 35347988130/35351022850 verts). — Historique : 2026-09-16 (correctifs BUG1→BUG3 + validation CI — SQL `<> ''` `findActiveWithDeadlineField`, claim relance conservé sur échec réessayable/outbox, rollback `Throwable` `TokenValidationHandler` ; restauration `vendor/PHPMailer` vérifiée sur 13 jobs `ci.yml` + `csp-check.yml` ; test restauration WAL rendu déterministe (instantané VACUUM INTO + marqueur) après échec CI Linux ; suite unitaire 1669 tests/5025 assertions 0 échec ; PHPStan projet + tests 0 erreur ; tests/run_all.php SUCCÈS 5 étapes/17-17 ; gate scripts/check.ps1 SUCCÈS 15 étapes ; CI GitHub Actions run 35117202626 15/15 jobs verts)_
+_Dernière mise à jour : 2026-12-22 (v10.46.0 — acteur validateur réel v51 + option PER-FORM de validation globale v52 ; validation déléguée à la CI, aucun test local). — Historique : 2026-09-18 (Audit robustesse P1-C → P2-E — sauvegarde sidecars WAL/SHA-256, claim atomique alerte, TOCTOU suppression, snapshot export, stats/UTC, migration v40 Paris→UTC ; PHPUnit 1723 tests / 5793 assertions 0 échec, PHPStan projet + tests + no-silent-catch 0 erreur, Rector dry-run OK, Deptrac 0 violation ; CI run 35350411657 16/16 verts + CSP 35347988130/35351022850 verts). — Historique : 2026-09-16 (correctifs BUG1→BUG3 + validation CI — SQL `<> ''` `findActiveWithDeadlineField`, claim relance conservé sur échec réessayable/outbox, rollback `Throwable` `TokenValidationHandler` ; restauration `vendor/PHPMailer` vérifiée sur 13 jobs `ci.yml` + `csp-check.yml` ; test restauration WAL rendu déterministe (instantané VACUUM INTO + marqueur) après échec CI Linux ; suite unitaire 1669 tests/5025 assertions 0 échec ; PHPStan projet + tests 0 erreur ; tests/run_all.php SUCCÈS 5 étapes/17-17 ; gate scripts/check.ps1 SUCCÈS 15 étapes ; CI GitHub Actions run 35117202626 15/15 jobs verts)_

@@ -285,7 +285,7 @@ final class RgpdServiceTest extends TestCase
         // Also add a token and attachment for cascading delete test
         $tokId = 'purge-tok-' . uniqid();
         $stepId = $this->testStepId;
-        $pdo->prepare("INSERT INTO tokens (id, submission_id, step_id, email, token, sent_at, done_at) VALUES (?, ?, ?, ?, ?, ?, ?)")
+        $pdo->prepare("INSERT INTO tokens (id, submission_id, step_id, email, token, sent_at, done_at, action, done_by) VALUES (?, ?, ?, ?, ?, ?, ?, 'valider', 'fixture@test.invalid')")
             ->execute([$tokId, $testId, $stepId, 'purge@test.com', bin2hex(random_bytes(32)), $oldDate, $oldDate]);
 
         $count = $this->service->autoPurge(24);

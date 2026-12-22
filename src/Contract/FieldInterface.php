@@ -44,7 +44,7 @@ interface FieldInterface
      * }>
      */
     public function getValidatorFields(string $formId, ?string $stepId = null): array;
-    public function saveValidatorData(string $submissionId, string $fieldName, string $value, string $filledBy, ?string $stepId = null): void;
+    public function saveValidatorData(string $submissionId, string $fieldName, string $value, string $filledBy, ?string $stepId = null, ?string $stepLabel = null, ?string $filledByEmail = null, ?string $tokenId = null, ?string $filledByUser = null): void;
     /**
      * @return array<int, array{
      *   id: string,

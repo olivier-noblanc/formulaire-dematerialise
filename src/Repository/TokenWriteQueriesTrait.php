@@ -117,14 +117,27 @@ trait TokenWriteQueriesTrait
      * (cancel/déjà validée) fait échouer ce CAS (0 ligne) au lieu d'écrire sur
      * un dossier clôturé.
      */
-    public function markDoneByTokenValue(string $token, string $doneAt): int
+    public function markDoneByTokenValue(string $token, string $doneAt, string $action, string $doneBy): int
     {
+        $action = trim($action);
+        $doneBy = trim($doneBy);
+        if (!in_array($action, [
+            \App\Enum\ValidationAction::Valider->value,
+            \App\Enum\ValidationAction::Refuser->value,
+            \App\Enum\ValidationAction::Annule->value,
+        ], true)) {
+            throw new \InvalidArgumentException('tokens.action doit être une action valide pour un token traité.');
+        }
+        if ($doneBy === '') {
+            throw new \InvalidArgumentException('tokens.done_by est obligatoire pour un token traité.');
+        }
+
         $stmt = $this->pdo()->prepare(
-            "UPDATE tokens SET done_at = ?
+            "UPDATE tokens SET done_at = ?, action = ?, done_by = ?
              WHERE token = ? AND done_at IS NULL AND invalidated_at IS NULL
                AND EXISTS (SELECT 1 FROM submissions s WHERE s.id = tokens.submission_id AND s.status = ?)"
         );
-        $stmt->execute([$doneAt, $token, \App\Enum\SubmissionStatus::EnCours->value]);
+        $stmt->execute([$doneAt, $action, $doneBy, $token, \App\Enum\SubmissionStatus::EnCours->value]);
         return $stmt->rowCount();
     }
 
@@ -137,14 +150,25 @@ trait TokenWriteQueriesTrait
      * Retourne true si le token a bien été marqué, false s'il était déjà
      * traité/invalidé, si la soumission n'est plus en_cours, ou introuvable.
      */
-    public function markDoneAndInvalidatedById(string $tokenId, string $doneAt, string $invalidatedAt): bool
+    public function markDoneAndInvalidatedById(string $tokenId, string $doneAt, string $invalidatedAt, string $doneBy): bool
     {
+        $doneBy = trim($doneBy);
+        if ($doneBy === '') {
+            throw new \InvalidArgumentException('tokens.done_by est obligatoire pour un token traité.');
+        }
         $stmt = $this->pdo()->prepare(
-            "UPDATE tokens SET done_at = ?, invalidated_at = ?
+            "UPDATE tokens SET done_at = ?, invalidated_at = ?, action = ?, done_by = ?
              WHERE id = ? AND done_at IS NULL AND invalidated_at IS NULL
                AND EXISTS (SELECT 1 FROM submissions s WHERE s.id = tokens.submission_id AND s.status = ?)"
         );
-        $stmt->execute([$doneAt, $invalidatedAt, $tokenId, \App\Enum\SubmissionStatus::EnCours->value]);
+        $stmt->execute([
+            $doneAt,
+            $invalidatedAt,
+            \App\Enum\ValidationAction::Annule->value,
+            $doneBy,
+            $tokenId,
+            \App\Enum\SubmissionStatus::EnCours->value,
+        ]);
         return $stmt->rowCount() > 0;
     }
 
@@ -154,14 +178,18 @@ trait TokenWriteQueriesTrait
      * Utilisé par TokenService::delegate() pour gérer la race condition.
      * Retourne le nombre de lignes affectées.
      */
-    public function tryInvalidateForDelegation(string $tokenId): int
+    public function tryInvalidateForDelegation(string $tokenId, string $doneBy): int
     {
+        $doneBy = trim($doneBy);
+        if ($doneBy === '') {
+            throw new \InvalidArgumentException('tokens.done_by est obligatoire pour un token traité.');
+        }
         $stmt = $this->pdo()->prepare(
-            "UPDATE tokens SET done_at = datetime('now'), invalidated_at = datetime('now')
+            "UPDATE tokens SET done_at = datetime('now'), invalidated_at = datetime('now'), action = ?, done_by = ?
              WHERE id = ? AND done_at IS NULL AND invalidated_at IS NULL
                AND EXISTS (SELECT 1 FROM submissions s WHERE s.id = tokens.submission_id AND s.status = ?)"
         );
-        $stmt->execute([$tokenId, \App\Enum\SubmissionStatus::EnCours->value]);
+        $stmt->execute([\App\Enum\ValidationAction::Annule->value, $doneBy, $tokenId, \App\Enum\SubmissionStatus::EnCours->value]);
         return $stmt->rowCount();
     }
 

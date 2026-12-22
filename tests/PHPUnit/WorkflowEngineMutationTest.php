@@ -562,8 +562,11 @@ final class WorkflowEngineMutationTest extends TestCase
         $tokenVal = bin2hex(random_bytes(32));
         $doneAt = $doneAtOffset !== null ? gmdate('Y-m-d H:i:s', strtotime($doneAtOffset) ?: time()) : null;
         $expiresAt = gmdate('Y-m-d H:i:s', strtotime($expiresInOffset) ?: time());
-        $pdo->prepare("INSERT INTO tokens (id, submission_id, step_id, email, token, sent_at, done_at, expires_at) VALUES (?, ?, ?, ?, ?, datetime('now'), ?, ?)")
-            ->execute([$tokenId, $submissionId, $stepId, $email, $tokenVal, $doneAt, $expiresAt]);
+        // v51 : tout token traité porte une action et un acteur.
+        $doneAction = $doneAt !== null ? 'valider' : null;
+        $doneBy = $doneAt !== null ? 'fixture@test.invalid' : null;
+        $pdo->prepare("INSERT INTO tokens (id, submission_id, step_id, email, token, sent_at, done_at, action, done_by, expires_at) VALUES (?, ?, ?, ?, ?, datetime('now'), ?, ?, ?, ?)")
+            ->execute([$tokenId, $submissionId, $stepId, $email, $tokenVal, $doneAt, $doneAction, $doneBy, $expiresAt]);
         $this->createdIds['tokens'][] = $tokenId;
         return [$tokenId, $tokenVal];
     }

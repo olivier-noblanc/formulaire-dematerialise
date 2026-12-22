@@ -82,6 +82,35 @@ abstract class Base extends TestCase
         return [$formId, $stepId];
     }
 
+    /**
+     * v52 — active l'option PER-FORM de validation globale d'étape.
+     * Désactivée par défaut (0) : les tests qui exercent la validation
+     * globale doivent l'activer explicitement.
+     */
+    protected function allowGlobalStepValidation(string $formId, int $allow = 1): void
+    {
+        $this->db->getPdo()
+            ->prepare('UPDATE forms SET allow_global_step_validation = ? WHERE id = ?')
+            ->execute([$allow, $formId]);
+    }
+
+    protected function addRecipient(string $stepId, string $email): void
+    {
+        $id = \generate_uuid();
+        $this->db->getPdo()->prepare('INSERT INTO step_recipients (id, step_id, email) VALUES (?, ?, ?)')->execute([$id, $stepId, $email]);
+        $this->createdIds['step_recipients'][] = $id;
+    }
+
+    /** @return array<string, mixed> */
+    protected function submissionData(string $submissionId): array
+    {
+        $stmt = $this->db->getPdo()->prepare('SELECT data FROM submissions WHERE id = ?');
+        $stmt->execute([$submissionId]);
+        /** @var array<string, mixed> $data */
+        $data = json_decode((string) $stmt->fetchColumn(), true, 512, JSON_THROW_ON_ERROR);
+        return $data;
+    }
+
     /** Create submission. Returns submissionId. */
     protected function createTestSubmission(string $formId, string $data = '{}', string $status = 'en_cours', ?string $closedAtOffset = null): string
     {
@@ -125,8 +154,11 @@ abstract class Base extends TestCase
         $tokenVal = bin2hex(random_bytes(32));
         $doneAt = $doneAtOffset !== null ? gmdate('Y-m-d H:i:s', strtotime($doneAtOffset) ?: time()) : null;
         $expiresAt = gmdate('Y-m-d H:i:s', strtotime($expiresInOffset) ?: time());
-        $pdo->prepare("INSERT INTO tokens (id, submission_id, step_id, email, token, sent_at, done_at, expires_at) VALUES (?, ?, ?, ?, ?, datetime('now'), ?, ?)")
-            ->execute([$tokenId, $submissionId, $stepId, $email, $tokenVal, $doneAt, $expiresAt]);
+        // v51 : tout token traité porte un acteur et une action.
+        $doneAction = $doneAt !== null ? 'valider' : null;
+        $doneBy = $doneAt !== null ? 'fixture@test.invalid' : null;
+        $pdo->prepare("INSERT INTO tokens (id, submission_id, step_id, email, token, sent_at, done_at, action, done_by, expires_at) VALUES (?, ?, ?, ?, ?, datetime('now'), ?, ?, ?, ?)")
+            ->execute([$tokenId, $submissionId, $stepId, $email, $tokenVal, $doneAt, $doneAction, $doneBy, $expiresAt]);
         $this->createdIds['tokens'][] = $tokenId;
         return [$tokenId, $tokenVal];
     }

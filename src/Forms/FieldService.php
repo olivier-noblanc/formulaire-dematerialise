@@ -125,8 +125,16 @@ final readonly class FieldService implements FieldInterface
         ?string $stepId = null,
         ?string $stepLabel = null,
         ?string $filledByEmail = null,
-        ?string $tokenId = null
+        ?string $tokenId = null,
+        ?string $filledByUser = null
     ): void {
+        // v51 — la personne réelle est obligatoire : filled_by_email reste la
+        // boîte destinataire du token et ne peut jamais tenir ce rôle.
+        $filledByUser = strtolower(trim((string) $filledByUser));
+        if ($filledByUser === '') {
+            throw new \InvalidArgumentException('filled_by_user est obligatoire pour une donnée validator.');
+        }
+
         $fieldInfo = $this->formRepository->findFieldLabelAndTypeByName($fieldName);
         $fieldLabel = $fieldInfo['label'] ?? $fieldName;
         $fieldType = $fieldInfo['field_type'] ?? FieldType::Text->value;
@@ -147,7 +155,8 @@ final readonly class FieldService implements FieldInterface
             $stepId,
             $stepLabel,
             $filledByEmail,
-            $tokenId
+            $tokenId,
+            $filledByUser
         );
     }
 

@@ -88,8 +88,8 @@ final class BackupPurgeConfirmTransactionTest extends TestCase
         $oldSubId = $this->createOldClosedSubmission(13);
         $pdo = $this->db->getPdo();
         $pdo->prepare(
-            "INSERT INTO submission_validator_data (id, submission_id, field_name, field_label, field_type, value, filled_by, filled_at)
-             VALUES (?, ?, 'decision', 'Décision', 'text', 'ok', 'validator', datetime('now'))"
+            "INSERT INTO submission_validator_data (id, submission_id, field_name, field_label, field_type, value, filled_by, filled_at, filled_by_user)
+             VALUES (?, ?, 'decision', 'Décision', 'text', 'ok', 'validator', datetime('now'), 'fixture@test.invalid')"
         )->execute([\generate_uuid(), $oldSubId]);
 
         $db = App::getInstance()->get(Database::class);

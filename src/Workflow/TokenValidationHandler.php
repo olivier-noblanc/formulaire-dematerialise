@@ -68,6 +68,14 @@ final readonly class TokenValidationHandler
             return ['status' => 'invalid', 'message' => 'Action non autorisée.'];
         }
 
+        // v51 — tout token traité porte un acteur réel : sans identité fiable,
+        // aucune écriture n'a lieu (aucun repli sur tokens.email, qui est une
+        // boîte fonctionnelle et jamais une personne).
+        $doneBy = $this->resolveActor($doneBy);
+        if ($doneBy === null) {
+            return ['status' => 'actor_required', 'message' => 'Identité utilisateur introuvable : la validation ne peut pas être enregistrée.'];
+        }
+
         $this->tokenRepository->beginImmediateTransaction();
 
         try {
@@ -106,7 +114,7 @@ final readonly class TokenValidationHandler
             $comment = mb_substr($comment, 0, 1000);
 
             if ($action === ValidationAction::Refuser->value) {
-                $rowCount = $this->tokenRepository->markDoneByTokenValue($token, gmdate('Y-m-d H:i:s'));
+                $rowCount = $this->tokenRepository->markDoneByTokenValue($token, gmdate('Y-m-d H:i:s'), ValidationAction::Refuser->value, $doneBy);
                 if ($rowCount === 0) {
                     $this->tokenRepository->rollBack();
                     return ['status' => 'already_done', 'data' => $t];
@@ -122,7 +130,7 @@ final readonly class TokenValidationHandler
                     return ['status' => 'closed', 'data' => $t];
                 }
             } else {
-                $rowCount = $this->tokenRepository->markDoneByTokenValue($token, gmdate('Y-m-d H:i:s'));
+                $rowCount = $this->tokenRepository->markDoneByTokenValue($token, gmdate('Y-m-d H:i:s'), ValidationAction::Valider->value, $doneBy);
                 if ($rowCount === 0) {
                     $this->tokenRepository->rollBack();
                     return ['status' => 'already_done', 'data' => $t];
@@ -152,7 +160,7 @@ final readonly class TokenValidationHandler
                 \App\Core\App::audit()->log(
                     'validation_data_append_failed',
                     'submission:' . $t['submission_id'],
-                    'Échec appendToDataJson (conflit optimistic locking 3x) pour token ' . $token,
+                    'Échec appendToDataJson (conflit optimistic locking 3x) pour token_id ' . $t['id'],
                     $doneBy
                 );
                 return ['status' => 'data_conflict', 'data' => $t];
@@ -205,8 +213,15 @@ final readonly class TokenValidationHandler
     public function validateStepGlobally(string $token, ?string $actor): array
     {
         if (preg_match('/^[a-f0-9]{64}$/', $token) !== 1) return ['status' => 'invalid'];
+        // v51 — workflow_step_closures.actor est NOT NULL et non vide : aucune
+        // clôture globale ne peut être enregistrée sans identité authentifiée.
+        $actor = $this->resolveActor($actor ?? '');
+        if ($actor === null) return ['status' => 'actor_required'];
         $context = $this->tokenRepository->findGlobalValidationContext($token);
         if ($context === null) return ['status' => 'invalid'];
+        // Option PER-FORM (v52) : désactivée par défaut. Refus déterministe,
+        // même sur un appel manuel — avant tout autre état du token.
+        if ((int) ($context['allow_global_step_validation'] ?? 0) !== 1) return ['status' => 'global_disabled'];
         if ($context['invalidated_at'] !== null) return ['status' => 'invalidated'];
         if ($context['done_at'] !== null) return ['status' => 'already_done'];
         if ($this->isExpired($context['expires_at'])) return ['status' => 'expired'];
@@ -224,6 +239,10 @@ final readonly class TokenValidationHandler
             if ($fresh === null) {
                 if ($ownsTransaction) $this->tokenRepository->rollBack();
                 return ['status' => 'invalid'];
+            }
+            if ((int) ($fresh['allow_global_step_validation'] ?? 0) !== 1) {
+                if ($ownsTransaction) $this->tokenRepository->rollBack();
+                return ['status' => 'global_disabled'];
             }
             if ($fresh['invalidated_at'] !== null || $fresh['done_at'] !== null) {
                 if ($ownsTransaction) $this->tokenRepository->rollBack();
@@ -265,14 +284,14 @@ final readonly class TokenValidationHandler
                 return ['status' => 'conflict'];
             }
             $appended = $this->submissionRepository->appendToDataJson($fresh['submission_id'], static function (array $data) use ($fresh, $actor, $now): array {
-                $data['validations'][] = ['action' => ValidationAction::ValiderEtape->value, 'scope' => 'global', 'step_id' => $fresh['step_id'], 'token_id' => $fresh['token_id'], 'done_by' => $actor ?? '', 'date' => $now];
+                $data['validations'][] = ['action' => ValidationAction::ValiderEtape->value, 'scope' => ValidationAction::GLOBAL_SCOPE, 'step_id' => $fresh['step_id'], 'step_label' => $fresh['step_label'], 'token_id' => $fresh['token_id'], 'done_by' => $actor, 'date' => $now];
                 return $data;
             });
             if (!$appended) {
                 throw new \RuntimeException('Impossible d’enregistrer l’historique de validation globale.');
             }
             $this->tokenRepository->invalidateActiveTokensForStep($fresh['submission_id'], $fresh['step_id'], $now);
-            \App\Core\App::audit()->log('validation_step_global', 'submission:' . $fresh['submission_id'], 'step_id=' . $fresh['step_id'] . ';closure_id=' . $closureId . ';token_id=' . $fresh['token_id'], $actor ?? '');
+            \App\Core\App::audit()->log('validation_step_global', 'submission:' . $fresh['submission_id'], 'step_id=' . $fresh['step_id'] . ';closure_id=' . $closureId . ';token_id=' . $fresh['token_id'], $actor);
             $this->workflowAdvancer->advanceInTransaction($fresh['submission_id']);
             if ($ownsTransaction) $this->tokenRepository->commit();
             return ['status' => 'ok', 'closure_id' => $closureId];
@@ -280,6 +299,20 @@ final readonly class TokenValidationHandler
             if ($ownsTransaction && $this->tokenRepository->inTransaction()) $this->tokenRepository->rollBack();
             throw $e;
         }
+    }
+
+    /**
+     * Identité de traçabilité : valeur fournie par l'appelant, sinon contexte
+     * authentifié courant. `null` quand aucune identité fiable n'existe.
+     */
+    private function resolveActor(string $actor): ?string
+    {
+        $candidate = strtolower(trim($actor));
+        if ($candidate === '') {
+            $candidate = (string) \App\Core\App::auth()->getActorContext();
+        }
+
+        return $candidate === '' ? null : $candidate;
     }
 
     /**

@@ -90,7 +90,7 @@ function run_tests_e2e_validator_fields(): void {
         $stmt->execute([$sub_id, $onboarding_id, json_encode(['nom_complet' => 'Test User']), 'test@e2e.test']);
 
         // Sauvegarder une donnée validator
-        \App\Core\App::validatorData()->saveValidatorData($sub_id, 'decision_validation', 'Accepté', 'validator', null);
+        \App\Core\App::validatorData()->saveValidatorData($sub_id, 'decision_validation', 'Accepté', 'validator', null, null, null, null, 'fixture@test.invalid');
 
         // Récupérer
         $data = \App\Core\App::validatorData()->getSubmissionValidatorData($sub_id);
@@ -104,7 +104,7 @@ function run_tests_e2e_validator_fields(): void {
         if (!$found) return 'Valeur "Accepté" non trouvée dans les données validator';
 
         // Upsert : modifier la valeur
-        \App\Core\App::validatorData()->saveValidatorData($sub_id, 'decision_validation', 'Accepté avec réserves', 'validator', null);
+        \App\Core\App::validatorData()->saveValidatorData($sub_id, 'decision_validation', 'Accepté avec réserves', 'validator', null, null, null, null, 'fixture@test.invalid');
         $data2 = \App\Core\App::validatorData()->getSubmissionValidatorData($sub_id);
         $count = 0;
         foreach ($data2 as $row) { if ($row['field_name'] === 'decision_validation') $count++; }
@@ -326,7 +326,8 @@ function run_tests_e2e_validator_cycle(): void {
                     $step_id_after,
                     null,             // step_label résolu auto
                     $validator_email, // audit : email du validateur
-                    $token_id_after   // audit : ID du token utilisé
+                    $token_id_after,   // audit : ID du token utilisé
+                    'fixture@test.invalid' // v51 : personne réelle (acteur fixture)
                 );
             }
         }

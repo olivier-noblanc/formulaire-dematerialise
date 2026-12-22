@@ -22,7 +22,7 @@ final class DashboardTableRenderer
      * Tableau des soumissions.
      *
      * @param array<int, array{id: string, form_id: string, data: string, submitted_by: string, submitted_at: string|null, closed_at: string|null, status: string, admin_comment: string, form_label: string, form_slug: string, deadline_field: string}> $rows
-     * @param array<string, list<array{submission_id: string, id: string, token: string, relance_count: int, expires_at: string|null, email: string, done_at: string|null, sent_at: string|null, step_id: string, label: string, step_label: string, ordre: int}>> $tokens_by_submission
+     * @param array<string, list<array{submission_id: string, id: string, token: string, relance_count: int, expires_at: string|null, email: string, done_by: string|null, done_at: string|null, sent_at: string|null, step_id: string, label: string, step_label: string, ordre: int}>> $tokens_by_submission
      * @param array<string, array{total: int, filled: int, complet: bool}> $validator_status_by_submission
      */
     public function table(array $rows, array $tokens_by_submission, array $validator_status_by_submission = []): string
@@ -53,7 +53,7 @@ final class DashboardTableRenderer
      * Une ligne du tableau des soumissions + son bloc <details>.
      *
      * @param array{id: string, form_id: string, data: string, submitted_by: string, submitted_at: string|null, closed_at: string|null, status: string, admin_comment: string, form_label: string, form_slug: string, deadline_field: string} $row
-     * @param list<array{submission_id: string, id: string, token: string, relance_count: int, expires_at: string|null, email: string, done_at: string|null, sent_at: string|null, step_id: string, label: string, step_label: string, ordre: int}> $tokens
+     * @param list<array{submission_id: string, id: string, token: string, relance_count: int, expires_at: string|null, email: string, done_by: string|null, done_at: string|null, sent_at: string|null, step_id: string, label: string, step_label: string, ordre: int}> $tokens
      * @param array{total: int, filled: int, complet: bool}|null $vstatus
      */
     public function submissionRow(int $i, array $row, array $tokens, ?array $vstatus = null): string
@@ -89,20 +89,130 @@ final class DashboardTableRenderer
         $tokens_html = '';
         $pending_ordres = array_column(array_filter($tokens, fn(array $x): bool => !(bool) ($x['done_at'])), 'ordre');
         $min_pending = $pending_ordres !== [] ? min($pending_ordres) : 0;
-        foreach ($tokens as $token) {
-            if ((bool) ($token['done_at'])) {
-                $cls = 'token-ok';
-            } elseif ((int) ($token['ordre'] ?? 0) === (int) $min_pending) {
-                $cls = 'token-wait';
-            } else {
-                $cls = 'token-pend';
+
+        // Acteur réel (v51/v52) : le badge doit distinguer le destinataire de
+        // la boîte et la personne qui a validé. Aucune valeur n'est inventée
+        // depuis `tokens.email`.
+        $validations = [];
+        $raw_validations = is_array($d) ? ($d[SubmissionField::VALIDATIONS->value] ?? null) : null;
+        if (is_array($raw_validations)) {
+            foreach ($raw_validations as $entry) {
+                if (is_array($entry)) {
+                    $validations[] = $entry;
+                }
             }
-            $ordre = (int) ($token['ordre'] ?? 0);
-            $label = App::html()->escape((string) ($token['label'] ?? ''));
-            $check = (bool) ($token['done_at']) ? ' ✓' : '';
-            $tokens_html .= "<span class=\"token-badge {$cls}\">"
-                . "<span class=\"ordre-label\">{$ordre}</span>{$label}{$check}"
-                . '</span>';
+        }
+        $step_closures = ValidationHistoryPresenter::closuresFromValidations($validations);
+        $global_labels = [];
+        foreach ($validations as $entry) {
+            if (!ValidationHistoryPresenter::isGlobal($entry)) {
+                continue;
+            }
+            $global_step_id = $entry['step_id'] ?? null;
+            if (is_string($global_step_id) && $global_step_id !== '' && !isset($global_labels[$global_step_id])) {
+                $global_labels[$global_step_id] = ValidationHistoryPresenter::globalLabel($entry);
+            }
+        }
+
+        $tokens_by_step = [];
+        foreach ($tokens as $token) {
+            $tokens_by_step[$token['step_id'] ?? ''][] = $token;
+        }
+
+        foreach ($tokens_by_step as $step_id => $step_tokens) {
+            $first        = $step_tokens[0] ?? [];
+            $step_ordre   = (int) ($first['ordre'] ?? 0);
+            $step_label   = App::html()->escape((string) ($first['label'] ?? ''));
+            $step_closure = $step_id !== '' && isset($step_closures[$step_id]) ? $step_closures[$step_id] : null;
+
+            // Étape validée globalement : un seul badge, jamais les tokens
+            // invalidés un par un (done_at NULL = état technique).
+            if ($step_closure !== null) {
+                $recipients = [];
+                foreach ($step_tokens as $step_token) {
+                    $recipient = (string) ($step_token['email'] ?? '');
+                    if ($recipient !== '' && !in_array($recipient, $recipients, true)) {
+                        $recipients[] = $recipient;
+                    }
+                }
+                $recipient_html = implode(', ', array_map(
+                    static fn (string $recipient): string => App::html()->displayUser($recipient),
+                    $recipients
+                ));
+                $closure_actor = is_string($step_closure['actor'] ?? null) ? trim($step_closure['actor']) : '';
+                $actor_html    = $closure_actor !== ''
+                    ? App::html()->displayUser($closure_actor)
+                    : App::html()->escape(ValidationHistoryPresenter::UNKNOWN_VALIDATOR);
+                if ($step_label === '') {
+                    $step_label = App::html()->escape($global_labels[$step_id] ?? ValidationHistoryPresenter::GLOBAL_LABEL);
+                }
+
+                $meta = '<span class="token-meta">';
+                if ($recipient_html !== '') {
+                    $meta .= '<span class="token-recipient">Destinée à : ' . $recipient_html . '</span>';
+                }
+                $meta .= '<span class="token-actor">Validée par : ' . $actor_html . '</span>';
+                $meta .= '</span>';
+
+                $tokens_html .= '<span class="token-badge token-ok">'
+                    . '<span class="ordre-label">' . $step_ordre . '</span>' . $step_label . ' ✓'
+                    . $meta
+                    . '</span>';
+                continue;
+            }
+
+            foreach ($step_tokens as $token) {
+                if ((bool) ($token['done_at'])) {
+                    $cls = 'token-ok';
+                } elseif ((int) ($token['ordre'] ?? 0) === (int) $min_pending) {
+                    $cls = 'token-wait';
+                } else {
+                    $cls = 'token-pend';
+                }
+                $ordre = (int) ($token['ordre'] ?? 0);
+                $label = App::html()->escape((string) ($token['label'] ?? ''));
+                $done  = (bool) ($token['done_at']);
+                $check = $done ? ' ✓' : '';
+
+                $recipient_html = App::html()->displayUser((string) ($token['email'] ?? ''));
+                $actor          = is_string($token['done_by'] ?? null) ? trim($token['done_by']) : '';
+                $actor_html     = $actor !== ''
+                    ? App::html()->displayUser($actor)
+                    : App::html()->escape(ValidationHistoryPresenter::UNKNOWN_VALIDATOR);
+
+                $meta = '<span class="token-meta">';
+                if ($recipient_html !== '') {
+                    $meta .= '<span class="token-recipient">Destinée à : ' . $recipient_html . '</span>';
+                }
+                if ($done) {
+                    $meta .= '<span class="token-actor">Validée par : ' . $actor_html . '</span>';
+                }
+                $meta .= '</span>';
+
+                $tokens_html .= '<span class="token-badge ' . $cls . '">'
+                    . '<span class="ordre-label">' . $ordre . '</span>' . $label . $check
+                    . $meta
+                    . '</span>';
+            }
+        }
+
+        // Clôtures globales sans aucun token restant : après une validation
+        // globale, tous les tokens de l'étape sont invalidés puis exclus de
+        // findBySubmissionIds(). Sans cette boucle, le badge global disparaît.
+        foreach ($step_closures as $closure_step_id => $closure) {
+            if ($closure_step_id === '' || isset($tokens_by_step[$closure_step_id])) {
+                continue;
+            }
+            $closure_actor = is_string($closure['actor'] ?? null) ? trim($closure['actor']) : '';
+            $actor_html    = $closure_actor !== ''
+                ? App::html()->displayUser($closure_actor)
+                : App::html()->escape(ValidationHistoryPresenter::UNKNOWN_VALIDATOR);
+            $closure_label = App::html()->escape($global_labels[$closure_step_id] ?? ValidationHistoryPresenter::GLOBAL_LABEL);
+
+            $tokens_html .= '<span class="token-badge token-ok">' . $closure_label . ' ✓'
+                . '<span class="token-meta">'
+                . '<span class="token-actor">Validée par : ' . $actor_html . '</span>'
+                . '</span></span>';
         }
 
         if ($status === SubmissionStatus::Refuse->value) {
@@ -165,8 +275,8 @@ final class DashboardTableRenderer
     /**
      * Contenu du bloc <details> d'une soumission.
      *
-     * @param array{validations?: array<int, array{step_label: string, email: string, action: string, commentaire?: string, date: string}>}|null  $d
-     * @param list<array{submission_id: string, id: string, token: string, relance_count: int, expires_at: string|null, email: string, done_at: string|null, sent_at: string|null, step_id: string, label: string, step_label: string, ordre: int}> $tokens
+     * @param array{validations?: array<int, array{step_id?: string, step_label?: string, scope?: string, email?: string, action: string, done_by?: string, commentaire?: string, date?: string}>}|null  $d
+     * @param list<array{submission_id: string, id: string, token: string, relance_count: int, expires_at: string|null, email: string, done_by: string|null, done_at: string|null, sent_at: string|null, step_id: string, label: string, step_label: string, ordre: int}> $tokens
      * @param array{id: string}      $row
      */
     public function submissionDetail($d, string $status, array $tokens, array $row): string

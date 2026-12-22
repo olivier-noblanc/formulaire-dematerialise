@@ -61,6 +61,13 @@ final readonly class TokenService
             return ['success' => false, 'message' => 'Accès refusé. Seul un administrateur peut régénérer un token.'];
         }
 
+        // v51 — la régénération marque le token traité : l'acteur réel est
+        // obligatoire (aucune boîte fonctionnelle ne peut tenir ce rôle).
+        $actor = $this->authService->getActorContext();
+        if ($actor === null) {
+            return ['success' => false, 'message' => 'Identité utilisateur introuvable : la régénération ne peut pas être enregistrée.'];
+        }
+
         $old = $this->tokenRepository->findForRegenerate($oldTokenId);
 
         if ($old === null) {
@@ -88,7 +95,7 @@ final readonly class TokenService
         try {
             // Protection race condition : l'UPDATE atomique échoue si le token
             // a été traité/invalidé entre la lecture de $old et l'UPDATE.
-            $marked = $this->tokenRepository->markDoneAndInvalidatedById($oldTokenId, gmdate('Y-m-d H:i:s'), gmdate('Y-m-d H:i:s'));
+            $marked = $this->tokenRepository->markDoneAndInvalidatedById($oldTokenId, gmdate('Y-m-d H:i:s'), gmdate('Y-m-d H:i:s'), $actor);
             if (!$marked) {
                 $this->tokenRepository->rollBack();
                 return ['success' => false, 'message' => 'Ce token vient d\'être traité ou invalidé, ou la soumission n\'est plus en cours. La régénération n\'est plus possible.'];
@@ -368,6 +375,12 @@ final readonly class TokenService
         if ($tok === null) {
             return ['success' => false, 'message' => 'Token introuvable.'];
         }
+        // v51 — la délégation marque le token traité : l'acteur réel est
+        // obligatoire (jamais l'email de la boîte destinataire).
+        $actor = $this->authService->getActorContext();
+        if ($actor === null) {
+            return ['success' => false, 'message' => 'Identité utilisateur introuvable : la délégation ne peut pas être enregistrée.'];
+        }
         if ($tok['done_at'] !== null) {
             return ['success' => false, 'message' => 'Ce token a déjà été traité.'];
         }
@@ -412,7 +425,7 @@ final readonly class TokenService
             // pour ne pas invalider un token qui aurait été traité entre la lecture
             // de $tok et l'UPDATE (race condition). Vérifier rowCount() pour
             // détecter le cas et rollback.
-            $rowCount = $this->tokenRepository->tryInvalidateForDelegation($tokenId);
+            $rowCount = $this->tokenRepository->tryInvalidateForDelegation($tokenId, $actor);
             if ($rowCount === 0) {
                 // Token traité ou invalidé entre-temps (validation/refus/régénération
                 // concurrent). On rollback et informe l'utilisateur.

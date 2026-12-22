@@ -195,7 +195,7 @@ final class FormRepositoryTest extends TestCase
     {
         $srcId = \generate_uuid();
         $this->repo->execute(
-            "INSERT INTO forms (id, slug, label, description, actif, deadline_field, relance_delai_h, relance_max) VALUES (?, ?, ?, '', 1, 'date_limite', 72, 5)",
+            "INSERT INTO forms (id, slug, label, description, actif, deadline_field, relance_delai_h, relance_max, allow_global_step_validation) VALUES (?, ?, ?, '', 1, 'date_limite', 72, 5, 1)",
             [$srcId, 'test-dup-src-' . uniqid(), 'Test Dup Source']
         );
         $this->createdFormIds[] = $srcId;
@@ -214,6 +214,7 @@ final class FormRepositoryTest extends TestCase
         self::assertNotNull($copy);
         self::assertSame(72, (int) $copy['relance_delai_h'], 'P0-5 : relance_delai_h doit être conservé par la copie');
         self::assertSame(5, (int) $copy['relance_max'], 'P0-5 : relance_max doit être conservé par la copie');
+        self::assertSame(1, (int) $copy['allow_global_step_validation'], 'v52 : l’option de validation globale doit être conservée par la copie');
 
         $fields = $this->repo->getFields($newId);
         self::assertCount(1, $fields);
