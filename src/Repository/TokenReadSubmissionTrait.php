@@ -113,8 +113,14 @@ trait TokenReadSubmissionTrait
      * NULLIF restaure NULL quand aucune validation n'existe (0 token ou
      * uniquement des tokens en attente).
      *
+     * `done_bys` porte les acteurs réels des tokens actifs traités (jamais
+     * l'email destinataire) ; `emails` porte les boîtes destinataires de
+     * l'étape (tokens actifs, ou tous les tokens d'une étape clôturée
+     * globalement dont les tokens ont été invalidés). `closure_actor` /
+     * `closure_exists` exposent le verrou durable de validation globale.
+     *
      * @param array<int, string> $submissionIds
-     * @return array<string, list<array{submission_id: string, id: string, label: string, ordre: int, dones: string|null}>>
+     * @return array<string, list<array{submission_id: string, id: string, label: string, ordre: int, dones: string|null, done_bys: string|null, emails: string|null, closure_actor: string|null, closure_exists: int}>>
      */
     public function findStepsBySubmissionIds(array $submissionIds): array
     {
@@ -122,13 +128,18 @@ trait TokenReadSubmissionTrait
             return [];
         }
         $placeholders = implode(',', array_fill(0, count($submissionIds), '?'));
-        /** @var list<array{submission_id: string, id: string, label: string, ordre: int, dones: string|null}> $rows */
+        /** @var list<array{submission_id: string, id: string, label: string, ordre: int, dones: string|null, done_bys: string|null, emails: string|null, closure_actor: string|null, closure_exists: int}> $rows */
         $rows = $this->fetchAll(
              "SELECT s.id as submission_id, st.id, st.label, st.ordre,
-                    NULLIF(GROUP_CONCAT(COALESCE(t2.done_at, ''), '|'), '') as dones
+                    NULLIF(GROUP_CONCAT(CASE WHEN t2.invalidated_at IS NULL THEN COALESCE(t2.done_at, '') END, '|'), '') as dones,
+                    NULLIF(GROUP_CONCAT(CASE WHEN t2.invalidated_at IS NULL AND t2.done_at IS NOT NULL THEN COALESCE(t2.done_by, '') END, '|'), '') as done_bys,
+                    NULLIF(GROUP_CONCAT(CASE WHEN t2.invalidated_at IS NULL OR c.id IS NOT NULL THEN t2.email END, '|'), '') as emails,
+                    c.actor as closure_actor,
+                    CASE WHEN c.id IS NULL THEN 0 ELSE 1 END as closure_exists
              FROM submissions s
              JOIN steps st ON st.form_id = s.form_id AND st.actif = 1
-             LEFT JOIN tokens t2 ON t2.step_id = st.id AND t2.submission_id = s.id AND t2.invalidated_at IS NULL
+             LEFT JOIN tokens t2 ON t2.step_id = st.id AND t2.submission_id = s.id
+             LEFT JOIN workflow_step_closures c ON c.submission_id = s.id AND c.step_id = st.id
              WHERE s.id IN ($placeholders)
              GROUP BY s.id, st.id
              ORDER BY s.id, st.ordre",

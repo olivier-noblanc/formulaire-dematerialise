@@ -1,5 +1,16 @@
 # Changelog — CircuitDémat
 
+## [10.46.3] — 2026-12-22
+_Résumé : le badge d'étape `wf-step-mini` de « Mes validations » expose au survol l'acteur réel de validation via le `title` HTML natif, sans JavaScript._
+
+### 🐛 Correctifs
+- **Tooltip natif du badge d'étape** : `title` échappé sur le `span.wf-step-mini` au format `étape — Destinée à : <boîte> — Validée par : <acteur>` (destinataire seulement si disponible). L'acteur provient de `tokens.done_by` (validation individuelle) ou de `workflow_step_closures.actor` (validation globale) ; repli explicite « Validateur non renseigné », jamais l'email du token. Aucun token ni identifiant de token dans le titre.
+- **Requête des étapes** : `findStepsBySubmissionIds()` expose les boîtes destinataires, les acteurs des tokens traités et la clôture globale pour alimenter le badge ; les tokens invalidés restent exclus de `dones`.
+- **Accessibilité** : l'icône décorative reste `aria-hidden="true"`, mais le libellé et le `title` de l'étape ne sont plus masqués aux lecteurs d'écran.
+
+### 🧪 Tests
+- Validation déléguée à la CI (aucun test local).
+
 ## [10.46.2] — 2026-12-22
 _Résumé : puce destinataire compacte dans l'admin du formulaire ; le choix d'invalider les liens actifs passe par la page de confirmation existante._
 
