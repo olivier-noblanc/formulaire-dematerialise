@@ -78,6 +78,22 @@ final class DashboardTokenBadgeActorTest extends TestCase
         self::assertStringNotContainsString('Validée par : </span>', $html);
     }
 
+    public function testGloballyClosedStepWithoutAnyRemainingTokenStillRendersBadge(): void
+    {
+        $data = json_encode(['prenom' => 'Jean', 'nom' => 'Dupont', 'validations' => [
+            ['action' => 'valider_etape', 'scope' => 'global', 'step_id' => 's2', 'step_label' => 'Validation ESIC', 'done_by' => 'bob@example.org', 'date' => '2026-12-21 11:00:00'],
+        ]], JSON_THROW_ON_ERROR);
+
+        // findBySubmissionIds exclut les tokens invalidés : aucun groupe pour s2.
+        $html = (new DashboardTableRenderer())->table([$this->row($data)], ['sub-1' => []]);
+
+        self::assertStringContainsString('token-ok', $html);
+        self::assertStringContainsString('Validation ESIC', $html);
+        self::assertStringContainsString('Validée par :', $html);
+        self::assertStringContainsString('bob', $html);
+        self::assertStringNotContainsString('Validateur non renseigné', $html);
+    }
+
     public function testGloballyClosedStepUsesClosureActorAndNeverAnInvalidatedTokenAsValidatedByRecipient(): void
     {
         $data = json_encode(['prenom' => 'Jean', 'nom' => 'Dupont', 'validations' => [

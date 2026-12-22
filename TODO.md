@@ -11,6 +11,7 @@
 | ✅ Fait | Configuration admin du formulaire : case explicite + marqueur, CSRF (formulaire existant), audit `form_update`, export/import JSON. |
 | ✅ Fait | Rendu : bouton « Valider pour toute l'étape » seulement si option activée ET étape multi-destinataires. Serveur : `global_disabled` déterministe sinon, y compris appel manuel ; validation individuelle inchangée. |
 | ✅ Fait | Tests CI : migration v51/v52, autorisation serveur (`GlobalStepValidationOptionTest`), visibilité UI (`ValidateRendererGlobalOptionTest`), badges dashboard, historique ; fixtures `CssCoverageTest`/`ValidateStepGloballyTest` alignées. Aucun PHPUnit local (validation CI). |
+| ✅ Fait | Revue Codex PR #37 (P1/P2) : backfill `token_delegate`, tolérance ±2 s sur `validations[].date` (ambiguïté bloquante), badge global sans token restant, acteur d'annulation via `email` (jamais pour valider/refuser), duplication conservant `allow_global_step_validation`, callers legacy `saveValidatorData()` avec acteur fixture. Tests dédiés ajoutés. |
 | ⏳ Reste | Lots B/C/D : sémantique globale de `done_at`, statistiques par personne, export RGPD complet, onglet « Mes validations → Traitées » basé sur `done_by`, événement d'audit `validation_step_individual`. |
 | ⚠️ Pré-vol prod | Sauvegarde de la base avant migration ; vérifier qu'aucun token traité legacy n'est sans source fiable (sinon la migration v51 refuse et journalise le rapport). |
 

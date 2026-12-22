@@ -257,6 +257,30 @@ final class ValidationHistoryActorRendererTest extends TestCase
         );
     }
 
+    public function testCancelledSubmissionUsesRecordedCallerAsActorWithoutMailboxConfusion(): void
+    {
+        $cancelled = [[
+            'action'      => ValidationAction::Annule->value,
+            'step_label'  => 'Annulation',
+            'email'       => self::ACTOR,
+            'commentaire' => 'Soumission annulée',
+            'date'        => '2026-12-21 10:00:00',
+        ]];
+
+        $history = (new SubmissionViewRenderer())->renderValidationHistory(['validations' => $cancelled]);
+        self::assertStringContainsString('Action effectuée par', $history);
+        self::assertStringContainsString(self::ACTOR, $history);
+        self::assertStringNotContainsString(ValidationHistoryPresenter::UNKNOWN_VALIDATOR, $history);
+
+        $my = MySubmissionsRenderer::content(
+            [$this->submissionWithValidations('annule', $cancelled)],
+            'tous', 1, 0, 0, 0, 0, '', [],
+        );
+        self::assertStringContainsString('Annulée le 21/12/2026', $my);
+        self::assertStringContainsString(self::ACTOR, $my);
+        self::assertStringNotContainsString('Validateur non renseigné', $my);
+    }
+
     /**
      * @param list<array<string, mixed>> $validations
      * @return array<string, mixed>

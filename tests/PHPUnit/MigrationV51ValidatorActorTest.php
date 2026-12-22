@@ -271,6 +271,39 @@ final class MigrationV51ValidatorActorTest extends TestCase
         self::assertSame(1, (int) $pdo->query('SELECT COUNT(*) FROM schema_version WHERE version = 51')->fetchColumn());
     }
 
+    public function testBackfillsDelegatedTokenFromDelegateAuditAndToleratesOneSecondOffset(): void
+    {
+        $pdo = $this->legacyV50Pdo();
+        $submissionId = 'sub-v51-delegated';
+        $data = json_encode([
+            'validations' => [
+                // Validation écrite une seconde après tokens.done_at (deux
+                // appels gmdate() distincts dans le chemin legacy).
+                ['step_label' => 'Validation', 'email' => 'boite@test.invalid', 'done_by' => 'alice@test.invalid', 'action' => 'valider', 'date' => '2026-12-06 10:00:01'],
+            ],
+        ], JSON_THROW_ON_ERROR);
+        $this->createFormStepSubmission($pdo, $submissionId, $data);
+        $this->createToken($pdo, $submissionId, 'token-delegated', '2026-12-05 10:00:00');
+        $pdo->prepare("UPDATE tokens SET invalidated_at = '2026-12-05 10:00:00' WHERE id = 'token-delegated'")->execute();
+        $this->createToken($pdo, $submissionId, 'token-offset', '2026-12-06 10:00:00');
+
+        // Délégation legacy : aucun JSON de validation, seul l'audit porte
+        // l'identité authentifiée du délégateur.
+        $pdo->prepare("INSERT INTO audit_log (id, action, target, detail, actor, created_at) VALUES ('audit-delegate', 'token_delegate', 'token:token-delegated', 'Token délégué', 'delegator@test.invalid', '2026-12-05 10:00:00')")->execute();
+
+        self::assertSame(51, apply_migration_v51_validator_actor_traceability($pdo, 50));
+
+        $delegated = $pdo->query("SELECT done_by, action FROM tokens WHERE id = 'token-delegated'")->fetch(PDO::FETCH_ASSOC);
+        self::assertIsArray($delegated);
+        self::assertSame('delegator@test.invalid', $delegated['done_by'], 'Acteur repris de audit_log(token_delegate).');
+        self::assertSame('annule', $delegated['action']);
+
+        $offset = $pdo->query("SELECT done_by, action FROM tokens WHERE id = 'token-offset'")->fetch(PDO::FETCH_ASSOC);
+        self::assertIsArray($offset);
+        self::assertSame('alice@test.invalid', $offset['done_by'], 'Écart d’une seconde toléré entre done_at et validations[].date.');
+        self::assertSame('valider', $offset['action']);
+    }
+
     public function testMigrationFailsWhenProcessedTokenHasNoReliableActor(): void
     {
         $pdo = $this->legacyV50Pdo();

@@ -196,6 +196,25 @@ final class DashboardTableRenderer
             }
         }
 
+        // Clôtures globales sans aucun token restant : après une validation
+        // globale, tous les tokens de l'étape sont invalidés puis exclus de
+        // findBySubmissionIds(). Sans cette boucle, le badge global disparaît.
+        foreach ($step_closures as $closure_step_id => $closure) {
+            if ($closure_step_id === '' || isset($tokens_by_step[$closure_step_id])) {
+                continue;
+            }
+            $closure_actor = is_string($closure['actor'] ?? null) ? trim($closure['actor']) : '';
+            $actor_html    = $closure_actor !== ''
+                ? App::html()->displayUser($closure_actor)
+                : App::html()->escape(ValidationHistoryPresenter::UNKNOWN_VALIDATOR);
+            $closure_label = App::html()->escape($global_labels[$closure_step_id] ?? ValidationHistoryPresenter::GLOBAL_LABEL);
+
+            $tokens_html .= '<span class="token-badge token-ok">' . $closure_label . ' ✓'
+                . '<span class="token-meta">'
+                . '<span class="token-actor">Validée par : ' . $actor_html . '</span>'
+                . '</span></span>';
+        }
+
         if ($status === SubmissionStatus::Refuse->value) {
             $etat = '<span class="u-col-fon-10"><span aria-hidden="true">❌</span> Refusé</span>';
         } elseif ($status === SubmissionStatus::Annule->value) {

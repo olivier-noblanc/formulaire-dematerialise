@@ -52,6 +52,12 @@ foreach ($data[SubmissionField::VALIDATIONS->value] as $v) {
     // validation individuelle ne l'affiche que s'il diffère de la boîte.
     $done_by_html = '';
     $done_by = ValidationHistoryPresenter::actor($v);
+    // Annulation de soumission : acteur historisé dans `email` (pas un
+    // destinataire de token puisqu'il n'y a pas de validation individuelle).
+    if ($is_annule && $done_by === '') {
+        $cancelled_by = trim((string) ($v['email'] ?? ''));
+        $done_by = $cancelled_by !== 'system' ? $cancelled_by : '';
+    }
     if ($is_global) {
         $done_by_display = $done_by !== ''
             ? \App\Core\App::html()->displayUser($done_by)
@@ -59,7 +65,7 @@ foreach ($data[SubmissionField::VALIDATIONS->value] as $v) {
         $done_by_html = <<<HTML
                       <div class="val-done-by"><span aria-hidden="true">👤</span> Traité par : {$done_by_display}</div>
             HTML;
-    } elseif ($done_by !== '' && strcasecmp($done_by, $email) !== 0) {
+    } elseif ($done_by !== '' && ($is_annule || strcasecmp($done_by, $email) !== 0)) {
         $done_by_display = \App\Core\App::html()->displayUser($done_by);
         $done_by_html = <<<HTML
                       <div class="val-done-by"><span aria-hidden="true">👤</span> Action effectuée par : {$done_by_display}</div>

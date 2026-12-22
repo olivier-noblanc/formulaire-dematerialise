@@ -19,8 +19,9 @@ declare(strict_types=1);
  * Migration des données existantes :
  *  - l'acteur n'est repris QUE d'une source fiable déjà présente :
  *    `submissions.data.validations[].done_by` (action individuelle, même
- *    destinataire et même horodatage que `tokens.done_at`), `audit_log`
- *    (`token_regenerate`, acteur authentifié) et `workflow_step_closures.actor` ;
+ *    destinataire et horodatage à ±2 s de `tokens.done_at`), `audit_log`
+ *    (`token_regenerate` et `token_delegate`, acteur authentifié) et
+ *    `workflow_step_closures.actor` ;
  *  - JAMAIS depuis `tokens.email`, `filled_by_email` ni aucune boîte
  *    fonctionnelle : une boîte n'est pas une identité ;
  *  - si un acteur reste introuvable, ambigu ou incohérent, la migration
@@ -49,6 +50,18 @@ function apply_migration_v51_validator_actor_traceability(PDO $pdo, int $current
         return $actor === '' ? null : $actor;
     };
 
+    // Tolérance d'une seconde : le chemin legacy écrit `tokens.done_at` et
+    // `validations[].date` par deux appels gmdate() distincts ; une validation
+    // peut donc chevaucher la frontière d'une seconde. Fenêtre bornée à 2 s,
+    // interprétation UTC explicite. Toute autre différence est rejetée : un
+    // acteur n'est jamais attribué à une validation approximativement datée,
+    // et plusieurs candidats dans la fenêtre restent une ambiguïté bloquante.
+    $sameInstant = static function (string $left, string $right): bool {
+        $leftTs = strtotime($left . ' UTC');
+        $rightTs = strtotime($right . ' UTC');
+        return $leftTs !== false && $rightTs !== false && abs($leftTs - $rightTs) <= 2;
+    };
+
     // ── Sources fiables existantes (lecture seule, avant toute écriture) ──
     $stmt = _dbm_q($pdo, 'SELECT id, data FROM submissions');
     /** @var list<array{id: string, data: string|null}> $submissionRows */
@@ -75,7 +88,7 @@ function apply_migration_v51_validator_actor_traceability(PDO $pdo, int $current
     $incoherentRows = $stmt->fetchAll(PDO::FETCH_ASSOC);
     $stmt = null;
 
-    $stmt = _dbm_q($pdo, "SELECT target, actor, created_at FROM audit_log WHERE action = 'token_regenerate' ORDER BY created_at, id");
+    $stmt = _dbm_q($pdo, "SELECT target, actor, created_at FROM audit_log WHERE action IN ('token_regenerate','token_delegate') ORDER BY created_at, id");
     /** @var list<array{target: string|null, actor: string|null}> $regenerateRows */
     $regenerateRows = $stmt->fetchAll(PDO::FETCH_ASSOC);
     $stmt = null;
@@ -86,7 +99,8 @@ function apply_migration_v51_validator_actor_traceability(PDO $pdo, int $current
         if (!str_starts_with($target, 'token:')) continue;
         $actor = $normalizeActor($auditRow['actor'] ?? null);
         if ($actor === null || $actor === 'system') continue;
-        // Plusieurs régénérations : la dernière identité connue est la plus proche du done_at.
+        // Plusieurs invalidations (régénération OU délégation) : la dernière
+        // identité authentifiée connue est la plus proche du done_at.
         $regenerateActors[substr($target, strlen('token:'))] = $actor;
     }
 
@@ -125,7 +139,7 @@ function apply_migration_v51_validator_actor_traceability(PDO $pdo, int $current
     /** @var array<string, array{done_by: string, action: string}> $tokenMap */
     $tokenMap = [];
 
-    $individualSources = ['submissions.data.validations[].done_by', 'audit_log(token_regenerate).actor', 'workflow_step_closures.actor'];
+    $individualSources = ['submissions.data.validations[].done_by', 'audit_log(token_regenerate|token_delegate).actor', 'workflow_step_closures.actor'];
     foreach ($incoherentRows as $incoherentRow) {
         $incoherentTokens[] = [
             'table'         => 'tokens',
@@ -155,7 +169,7 @@ function apply_migration_v51_validator_actor_traceability(PDO $pdo, int $current
             $entryAction = (string) ($entry['action'] ?? '');
             if (!in_array($entryAction, ['valider', 'refuser'], true)) continue;
             if (strtolower(trim((string) ($entry['email'] ?? ''))) !== $email) continue;
-            if ((string) ($entry['date'] ?? '') !== $doneAt) continue;
+            if (!$sameInstant((string) ($entry['date'] ?? ''), $doneAt)) continue;
             $actor = $normalizeActor($entry['done_by'] ?? null);
             if ($actor === null) continue;
             $candidates[$actor][] = $entryAction;
@@ -270,7 +284,7 @@ function apply_migration_v51_validator_actor_traceability(PDO $pdo, int $current
                 if (!is_array($entry)) continue;
                 if ((string) ($entry['scope'] ?? '') === 'global') continue;
                 if (strtolower(trim((string) ($entry['email'] ?? ''))) !== $email) continue;
-                if ((string) ($entry['date'] ?? '') !== $filledAt) continue;
+                if (!$sameInstant((string) ($entry['date'] ?? ''), $filledAt)) continue;
                 $actor = $normalizeActor($entry['done_by'] ?? null);
                 if ($actor !== null) $candidates[$actor] = true;
             }
@@ -415,7 +429,7 @@ function apply_migration_v51_validator_actor_traceability(PDO $pdo, int $current
             'schema_version=' . $currentVersion . ' (cible 51 ; aucune colonne v51 créée)',
             'blockers=' . count($allBlockers),
             'fallback_mailbox=INTERDIT (tokens.email / filled_by_email ne sont jamais des identités)',
-            'correction=renseigner une source fiable (validations[].done_by, audit_log token_regenerate, workflow_step_closures.actor) puis rejouer la migration ; aucune réparation automatique',
+            'correction=renseigner une source fiable (validations[].done_by, audit_log token_regenerate|token_delegate, workflow_step_closures.actor) puis rejouer la migration ; aucune réparation automatique',
         ];
         foreach ($allBlockers as $index => $blocker) {
             $line = 'blocker#' . ($index + 1)

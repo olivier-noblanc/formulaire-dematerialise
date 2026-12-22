@@ -25,14 +25,19 @@
       $email_raw = (string) ($validation['email'] ?? '');
       $email     = $email_raw !== '' ? \App\Core\App::html()->displayUser($email_raw) : '';
 
-      // Acteur réel (done_by), jamais le destinataire par défaut.
+      // Acteur réel (done_by), jamais le destinataire par défaut. Pour une
+      // annulation de soumission, l'acteur est historisé dans `email`.
       $actor = \App\Render\ValidationHistoryPresenter::actor($validation);
+      if ($is_annule && $actor === '') {
+          $cancelled_by = trim((string) ($validation['email'] ?? ''));
+          $actor = $cancelled_by !== 'system' ? $cancelled_by : '';
+      }
       $actor_html = '';
       if ($is_global) {
           $actor_html = $actor !== ''
               ? \App\Core\App::html()->displayUser($actor)
               : \App\Core\App::html()->escape(\App\Render\ValidationHistoryPresenter::UNKNOWN_ACTOR);
-      } elseif ($actor !== '' && strcasecmp($actor, $email_raw) !== 0) {
+      } elseif ($actor !== '' && ($is_annule || strcasecmp($actor, $email_raw) !== 0)) {
           $actor_html = \App\Core\App::html()->displayUser($actor);
       }
 

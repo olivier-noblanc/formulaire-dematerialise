@@ -464,6 +464,15 @@ final class MySubmissionsRenderer
                 // Acteur réel (done_by) uniquement : la boîte notifiée (email) n'est
                 // jamais promue personne — sans identité, libellé neutre.
                 $actor = $decision['done_by'] ?? '';
+                // Une annulation de soumission (TokenService::cancel()) n'est pas
+                // une validation de token : l'acteur est historisé dans `email`
+                // (jamais un destinataire pour valider/refuser).
+                if ($actor === '' && ($decision['action'] ?? '') === ValidationAction::Annule->value) {
+                    $cancelledBy = $decision['email'] ?? '';
+                    if (is_string($cancelledBy) && $cancelledBy !== '' && $cancelledBy !== 'system') {
+                        $actor = $cancelledBy;
+                    }
+                }
                 $by = $actor !== ''
                     ? $html->displayUser($actor)
                     : $html->escape(ValidationHistoryPresenter::UNKNOWN_VALIDATOR);

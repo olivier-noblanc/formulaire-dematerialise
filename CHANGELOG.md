@@ -12,10 +12,16 @@ _Résumé : traçabilité de l'acteur validateur réel (schéma v51 fail-fast) e
 - **Option PER-FORM `forms.allow_global_step_validation`** (v52) : INTEGER NOT NULL DEFAULT 0, CHECK (0/1). Case explicite dans l'admin du formulaire (CSRF, audit `form_update`), export/import JSON, bouton « Valider pour toute l'étape » affiché seulement si option activée **et** étape multi-destinataires. `validateStepGlobally()` refuse déterministiquement (`global_disabled`) sinon, même sur appel manuel.
 
 ### 🗄️ Schéma / migration
-- **v51** : reconstruction SQLite de `tokens`, `submission_validator_data` et `workflow_step_closures` (contraintes `CHECK` impossibles par `ALTER`), index partiels recréés, `PRAGMA foreign_key_check`. Backfill **uniquement** depuis `submissions.data.validations[].done_by`, `audit_log` (`token_regenerate`) et `workflow_step_closures.actor` ; **jamais** `tokens.email`/`filled_by_email`. En cas d'acteur legacy introuvable ou ambigu : `error_log` détaillé avant exception (corrélation, `schema_version`, table, identifiants, action, date, sources, blockers, interdiction du repli boîte), aucune ligne modifiée, `schema_version` inchangé.
+- **v51** : reconstruction SQLite de `tokens`, `submission_validator_data` et `workflow_step_closures` (contraintes `CHECK` impossibles par `ALTER`), index partiels recréés, `PRAGMA foreign_key_check`. Backfill **uniquement** depuis `submissions.data.validations[].done_by`, `audit_log` (`token_regenerate` et `token_delegate`) et `workflow_step_closures.actor` ; **jamais** `tokens.email`/`filled_by_email`. En cas d'acteur legacy introuvable ou ambigu : `error_log` détaillé avant exception (corrélation, `schema_version`, table, identifiants, action, date, sources, blockers, interdiction du repli boîte), aucune ligne modifiée, `schema_version` inchangé.
 - **v52** : `forms.allow_global_step_validation` par `ALTER TABLE ADD COLUMN` (idempotent) ; tous les formulaires existants et nouveaux restent à `0`.
 
 ### 🐛 Correctifs
+- **Backfill legacy des tokens délégués** : la migration v51 lit aussi `audit_log(token_delegate)` (en plus de `token_regenerate`) pour restituer le délégateur authentifié, avec action `annule` ; association `target = token:<id>`, jamais la boîte destinataire.
+- **Matching temporel tolérant mais strict** : `validations[].date` est appariée à `tokens.done_at` dans une fenêtre UTC de ±2 s (deux `gmdate()` legacy), toute ambiguïté restant bloquante ; aucun acteur attribué approximativement.
+- **Badge global sans token restant** : le dashboard itère aussi les `workflow_step_closures` sans groupe de tokens actifs (tokens invalidés exclus de la requête) et affiche le badge `token-ok` avec l'acteur de clôture.
+- **Acteur d'annulation** : pour une action `annule` sans `done_by`, l'acteur historisé dans `email` (annulation de soumission) est utilisé ; jamais pour `valider`/`refuser`, donc aucune confusion avec un destinataire.
+- **Duplication de formulaire** : `FormRepository::duplicate()` conserve `allow_global_step_validation` (test dédié).
+- **Callers legacy** : `tests/test_e2e_validator.php` et `tests/test_advanced_conditional_workflow.php` fournissent un acteur fixture explicite à `saveValidatorData()`.
 - **Aucune fuite de token** : le détail d'audit `validation_data_append_failed` journalise `token_id`, plus la valeur brute du token.
 - **Plus de repli boîte→personne** dans les statuts « Validée par / Refusé par » de « Mes demandes » : libellé neutre si l'acteur est absent.
 
@@ -25,6 +31,18 @@ _Résumé : traçabilité de l'acteur validateur réel (schéma v51 fail-fast) e
 ### ⚠️ Limites connues
 - Lots B/C/D non traités : sémantique globale de `done_at` (délégation/régénération), statistiques par personne et export RGPD complet, rattrapage de l'onglet « Mes validations → Traitées ».
 - Aucun backfill permissif : une base legacy sans source fiable doit être corrigée manuellement puis la migration rejouée.
+
+## [10.45.1] — 2026-12-22
+_Résumé : le footer n'affiche plus une sentinelle technique de `schema_version` comme version de la base._
+
+### 🐛 Correctifs
+- **Cause racine** : le footer affichait `DB v900`. `Database::getSchemaVersion()` retournait `SELECT MAX(version) FROM schema_version`, or les gardes de migration bornent leurs lectures à `version < 900` : une ligne `schema_version >= 900` est une **sentinelle technique** (« schéma inconnu / à vérifier »), pas une version applicative réellement appliquée.
+- **Correctif minimal** : `getSchemaVersion()` lit désormais `SELECT MAX(version) FROM schema_version WHERE version < :sentinelle`, avec la borne portée par la constante `Database::SCHEMA_VERSION_SENTINEL = 900` (même seuil que les gardes de migration, documenté). Aucune ligne n'est supprimée en base et la logique de migration est inchangée.
+- **Dégradation neutre conservée** : s'il ne reste aucune version applicative (`< 900`), `getSchemaVersion()` retourne `null` et le footer affiche `DB inconnue`.
+
+### ✅ Tests
+- `tests/PHPUnit/DatabaseTest.php` : `testGetSchemaVersionReadsSchemaVersionTable` aligné sur la borne `< 900` ; nouveaux `testGetSchemaVersionIgnoresTechnicalSentinel` (ligne `900` présente → version réelle < 900, sentinelle nettoyée en `finally`) et `testGetSchemaVersionReturnsNullWhenOnlySentinelRemains` (transaction annulée → `null`).
+
 ## [10.45.0] — 2026-12-22
 _Résumé : le footer affiche la version réelle du schéma de la base à côté de la version applicative._
 

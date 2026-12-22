@@ -265,7 +265,7 @@ final class FormRepository extends BaseRepository
     // ── Duplicate ───────────────────────────────────────────────
 
     /**
-     * @param array{id: string, slug: string, label: string, description: string|null, actif: int, created_at: string, deadline_field: string, relance_delai_h: int, relance_max: int} $srcForm
+     * @param array{id: string, slug: string, label: string, description: string|null, actif: int, created_at: string, deadline_field: string, relance_delai_h: int, relance_max: int, allow_global_step_validation?: int} $srcForm
      */
     public function duplicate(string $sourceId, string $newId, string $newLabel, string $newSlug, array $srcForm): void
     {
@@ -273,8 +273,8 @@ final class FormRepository extends BaseRepository
         // copie repartait sinon sur les DEFAULT 48/3 au lieu de la config
         // du formulaire source.
         $this->execute(
-            'INSERT INTO forms (id, slug, label, description, actif, deadline_field, relance_delai_h, relance_max) VALUES (?, ?, ?, ?, 1, ?, ?, ?)',
-            [$newId, $newSlug, $newLabel, $srcForm['description'], $srcForm['deadline_field'], $srcForm['relance_delai_h'], $srcForm['relance_max']]
+            'INSERT INTO forms (id, slug, label, description, actif, deadline_field, relance_delai_h, relance_max, allow_global_step_validation) VALUES (?, ?, ?, ?, 1, ?, ?, ?, ?)',
+            [$newId, $newSlug, $newLabel, $srcForm['description'], $srcForm['deadline_field'], $srcForm['relance_delai_h'], $srcForm['relance_max'], (int) ($srcForm['allow_global_step_validation'] ?? 0)]
         );
 
         foreach ($this->getFields($sourceId) as $f) {

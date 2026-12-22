@@ -160,7 +160,7 @@ function run_tests_advanced_conditional_workflow(): void {
             ->execute([$sub_id, $form_id]);
 
         // Sauvegarder decision_sg = "Acceptée"
-        \App\Core\App::validatorData()->saveValidatorData($sub_id, 'decision_sg', 'Acceptée', 'validator');
+        \App\Core\App::validatorData()->saveValidatorData($sub_id, 'decision_sg', 'Acceptée', 'validator', null, null, null, null, 'fixture@test.invalid');
 
         // Récupère l'étape 2 (condition: decision_sg equals "Acceptée")
         $stmt = $pdo->prepare("SELECT * FROM steps WHERE form_id = ? AND ordre = 2 AND label LIKE '%Logistique%' LIMIT 1");
@@ -182,7 +182,7 @@ function run_tests_advanced_conditional_workflow(): void {
             ->execute([$sub_id, $form_id]);
 
         // Sauvegarder decision_sg = "Refusée"
-        \App\Core\App::validatorData()->saveValidatorData($sub_id, 'decision_sg', 'Refusée', 'validator');
+        \App\Core\App::validatorData()->saveValidatorData($sub_id, 'decision_sg', 'Refusée', 'validator', null, null, null, null, 'fixture@test.invalid');
 
         $stmt = $pdo->prepare("SELECT * FROM steps WHERE form_id = ? AND ordre = 2 AND label LIKE '%Logistique%' LIMIT 1");
         $stmt->execute([$form_id]);
@@ -221,7 +221,7 @@ function run_tests_advanced_conditional_workflow(): void {
         $sub_id = generate_uuid();
         $pdo->prepare("INSERT INTO submissions (id, form_id, data, submitted_by, status, submitted_at) VALUES (?, ?, '{}', 'test@e2e.test', 'en_cours', datetime('now'))")
             ->execute([$sub_id, $form_id]);
-        \App\Core\App::validatorData()->saveValidatorData($sub_id, 'decision_sg', 'Refusée', 'validator');
+        \App\Core\App::validatorData()->saveValidatorData($sub_id, 'decision_sg', 'Refusée', 'validator', null, null, null, null, 'fixture@test.invalid');
 
         $step = [
             'id' => 'fake',
@@ -239,7 +239,7 @@ function run_tests_advanced_conditional_workflow(): void {
         $sub_id = generate_uuid();
         $pdo->prepare("INSERT INTO submissions (id, form_id, data, submitted_by, status, submitted_at) VALUES (?, ?, '{}', 'test@e2e.test', 'en_cours', datetime('now'))")
             ->execute([$sub_id, $form_id]);
-        \App\Core\App::validatorData()->saveValidatorData($sub_id, 'decision_sg', 'Acceptée avec réserves', 'validator');
+        \App\Core\App::validatorData()->saveValidatorData($sub_id, 'decision_sg', 'Acceptée avec réserves', 'validator', null, null, null, null, 'fixture@test.invalid');
 
         $step = [
             'id' => 'fake',
@@ -257,7 +257,7 @@ function run_tests_advanced_conditional_workflow(): void {
         $sub_id = generate_uuid();
         $pdo->prepare("INSERT INTO submissions (id, form_id, data, submitted_by, status, submitted_at) VALUES (?, ?, '{}', 'test@e2e.test', 'en_cours', datetime('now'))")
             ->execute([$sub_id, $form_id]);
-        \App\Core\App::validatorData()->saveValidatorData($sub_id, 'decision_sg', 'Acceptée', 'validator');
+        \App\Core\App::validatorData()->saveValidatorData($sub_id, 'decision_sg', 'Acceptée', 'validator', null, null, null, null, 'fixture@test.invalid');
 
         $step = [
             'id' => 'fake',
@@ -326,7 +326,7 @@ function run_tests_advanced_conditional_workflow(): void {
 
         // Sauvegarder decision_sg = "Refusée" AVANT de valider l'étape 1
         // (simule le validateur qui remplit le champ puis valide)
-        \App\Core\App::validatorData()->saveValidatorData($sub_id, 'decision_sg', 'Refusée', 'validator');
+        \App\Core\App::validatorData()->saveValidatorData($sub_id, 'decision_sg', 'Refusée', 'validator', null, null, null, null, 'fixture@test.invalid');
 
         // Valider le token de l'étape 1 → déclenche advance_workflow()
         $validated = _validate_first_pending_token($pdo, $sub_id);
@@ -370,7 +370,7 @@ function run_tests_advanced_conditional_workflow(): void {
         \App\Core\App::workflow()->advanceWorkflow($sub_id);
 
         // Sauvegarder decision_sg = "Acceptée"
-        \App\Core\App::validatorData()->saveValidatorData($sub_id, 'decision_sg', 'Acceptée', 'validator');
+        \App\Core\App::validatorData()->saveValidatorData($sub_id, 'decision_sg', 'Acceptée', 'validator', null, null, null, null, 'fixture@test.invalid');
 
         // Valider le token de l'étape 1 → déclenche advance_workflow()
         $validated = _validate_first_pending_token($pdo, $sub_id);
@@ -437,7 +437,7 @@ function run_tests_advanced_conditional_workflow(): void {
         \App\Core\App::workflow()->advanceWorkflow($sub_id);
 
         // decision_sg = "Non" → étape 2 skippée
-        \App\Core\App::validatorData()->saveValidatorData($sub_id, 'decision_sg', 'Non', 'validator');
+        \App\Core\App::validatorData()->saveValidatorData($sub_id, 'decision_sg', 'Non', 'validator', null, null, null, null, 'fixture@test.invalid');
 
         // Valider étape 1 → déclenche advance_workflow()
         _validate_first_pending_token($pdo, $sub_id);
@@ -492,7 +492,7 @@ function run_tests_advanced_conditional_workflow(): void {
             ->execute([$sub_id, $form_id]);
 
         \App\Core\App::workflow()->advanceWorkflow($sub_id);
-        \App\Core\App::validatorData()->saveValidatorData($sub_id, 'decision_sg', 'Non', 'validator');
+        \App\Core\App::validatorData()->saveValidatorData($sub_id, 'decision_sg', 'Non', 'validator', null, null, null, null, 'fixture@test.invalid');
         _validate_first_pending_token($pdo, $sub_id);
 
         // Vérifier qu'aucun token n'a été créé pour l'étape 2
