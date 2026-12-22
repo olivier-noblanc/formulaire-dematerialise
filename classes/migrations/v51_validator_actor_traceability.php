@@ -575,7 +575,9 @@ function apply_migration_v51_validator_actor_traceability(PDO $pdo, int $current
                 . count($foreignKeyViolations) . ' violation(s)).');
         }
 
-        $pdo->exec("INSERT OR IGNORE INTO schema_version (version, applied_at) VALUES (51, datetime('now'))");
+        // Point d'écriture unique de `schema_version` (idempotent, sûr en
+        // concurrence) : voir classes/migrations/schema_version_recorder.php.
+        _dbm_record_version($pdo, 51);
         $pdo->commit();
     } catch (Throwable $e) {
         if ($pdo->inTransaction()) $pdo->rollBack();

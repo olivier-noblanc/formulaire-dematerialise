@@ -19,6 +19,8 @@ declare(strict_types=1);
  *   - v51_validator_actor_traceability.php : acteur réel (tokens.done_by,
  *                             submission_validator_data.filled_by_user)
  *   - v52_form_global_step_option.php : option PER-FORM de validation globale
+ *   - schema_version_recorder.php      : enregistrement idempotent de la
+ *                                        version (point d'écriture unique)
  *
  * Les versions v1 à v41 sont squashées dans la baseline 42.
  *
@@ -34,6 +36,7 @@ declare(strict_types=1);
 const DBM_LATEST_SCHEMA_VERSION = 52;
 
 // ── Chargement des modules de migration ──
+require_once __DIR__ . '/migrations/schema_version_recorder.php';
 require_once __DIR__ . '/migrations/schema_initial.php';
 require_once __DIR__ . '/migrations/v43.php';
 require_once __DIR__ . '/migrations/v44.php';
@@ -68,13 +71,62 @@ function _dbm_q(PDO $pdo, string $sql): PDOStatement {
 // ── Migration orchestrator ──
 
 /**
+ * Libellé lisible d'une migration pour le diagnostic d'échec.
+ *
+ * @param callable(PDO, int): int $migration
+ */
+function _dbm_callable_name(callable $migration): string
+{
+    if (is_string($migration)) {
+        return $migration;
+    }
+
+    if ($migration instanceof Closure) {
+        $reflection = new ReflectionFunction($migration);
+        $file = $reflection->getFileName();
+
+        return 'closure@' . ($file === false ? '?' : basename($file)) . ':' . $reflection->getStartLine();
+    }
+
+    return 'callable';
+}
+
+/**
  * Execute one migration and refuse to continue unless it reaches its target.
+ *
+ * En cas d'échec, le contexte technique (migration, fonction, fichier, ligne,
+ * version courante, exception et `previous`) est journalisé puis l'exception
+ * d'origine est **relancée telle quelle** : le type attendu par les appelants
+ * (`PDOException`, `RuntimeException`) est préservé et aucune erreur réelle
+ * n'est avalée.
  *
  * @param callable(PDO, int): int $migration
  */
 function _dbm_apply_required(PDO $pdo, int $current_version, callable $migration, int $target_version): int
 {
-    $next_version = $migration($pdo, $current_version);
+    try {
+        $next_version = $migration($pdo, $current_version);
+    } catch (Throwable $e) {
+        $previous = $e->getPrevious();
+        $pid = getmypid();
+        error_log(sprintf(
+            '[DBM] migration v%d (%s) failed: current=%d file=%s:%d error=%s previous=%s sapi=%s pid=%d',
+            $target_version,
+            _dbm_callable_name($migration),
+            $current_version,
+            $e->getFile(),
+            $e->getLine(),
+            $e::class . ': ' . $e->getMessage(),
+            $previous instanceof Throwable
+                ? $previous::class . ': ' . $previous->getMessage() . ' in ' . $previous->getFile() . ':' . $previous->getLine()
+                : 'none',
+            PHP_SAPI,
+            $pid === false ? 0 : $pid
+        ));
+
+        throw $e;
+    }
+
     // A database may already be beyond this migration; that is a successful
     // no-op. Only a returned lower version means the migration failed.
     if ($next_version < $target_version) {

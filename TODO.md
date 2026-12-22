@@ -1,6 +1,6 @@
 # TODO — CircuitDémat
 
-## ✅ v10.43.0 — acteur réel et option de validation globale (2026-12-22)
+## ✅ v10.45.0 — acteur réel et option de validation globale (2026-12-22)
 | Tâche | Détail |
 |-------|--------|
 | ✅ Fait | Schéma v51 : `tokens.done_by` obligatoire pour tout token traité (action ∈ valider/refuser/annule), `submission_validator_data.filled_by_user` NOT NULL, `workflow_step_closures.actor` NOT NULL ; reconstruction SQLite + index + `foreign_key_check`. |
@@ -13,6 +13,35 @@
 | ✅ Fait | Tests CI : migration v51/v52, autorisation serveur (`GlobalStepValidationOptionTest`), visibilité UI (`ValidateRendererGlobalOptionTest`), badges dashboard, historique ; fixtures `CssCoverageTest`/`ValidateStepGloballyTest` alignées. Aucun PHPUnit local (validation CI). |
 | ⏳ Reste | Lots B/C/D : sémantique globale de `done_at`, statistiques par personne, export RGPD complet, onglet « Mes validations → Traitées » basé sur `done_by`, événement d'audit `validation_step_individual`. |
 | ⚠️ Pré-vol prod | Sauvegarde de la base avant migration ; vérifier qu'aucun token traité legacy n'est sans source fiable (sinon la migration v51 refuse et journalise le rapport). |
+
+## 🚧 v10.44.0 — propagation des destinataires d’étape aux demandes en cours (2026-12-21)
+| Tâche | Détail |
+|-------|--------|
+| ✅ Fait | `App\Workflow\StepRecipientSync` (+ `StepRecipientTokenBackfillTrait`, limite 350 lignes) : `addRecipient()` (destinataire + jetons manquants + outbox) et `removeRecipient()` (destinataire + invalidation des jetons en attente + annulation des notifications en file), chacun en **une transaction** (`beginImmediateTransaction`), avec rollback et relance en cas d’échec. |
+| ✅ Fait | `WorkflowEngine::addStepRecipient()` / `removeStepRecipient()` : délégation mince (collaborateur construit à la demande, aucun enregistrement DI supplémentaire dans `src/bootstrap.php` / `helpers.php`). |
+| ✅ Fait | UI `adminForms_workflowDiagramSection.php` : case `apply_active` (ajout) et case `invalidate_active` (retrait chip) — choix explicite, décoché = comportement antérieur ; libellés/hints et styles `lib/admin_forms_page.css`. |
+| ✅ Fait | Retour chiffré après redirect PRG : `AdminFormsController::recipientSyncNotice()` (`sync_created`, `sync_skipped`, `sync_invalidated`, `sync_dynamic` validés en entiers). |
+| ✅ Fait | Audit : `recipient_add` / `recipient_remove` avec nombre de jetons impactés ; `recipient_remove` était totalement absent de `audit_log` avant cette version. |
+| ✅ Fait | Idempotence : garde `findStepEmailTokenState()` (actif ou validé) + `idx_tokens_active_per_step_email` + clé d’idempotence outbox dérivée du jeton ; aucun SMTP direct (`enqueueWorkflowNotification` uniquement). |
+| ✅ Fait | Déterminisme : résolution `RecipientResolver` par demande ; condition et groupe d’ordre courant pour une étape non démarrée ; étape inactive ou clôturée globalement exclue ; jetons `done_at` et demandes clôturées jamais touchés. |
+| ✅ Fait | Nettoyage : `FormStepsTrait::findRecipientStepId()` supprimée (sans appelant), remplacée par `findRecipientById()`. |
+| ⏳ À valider | CI « Gate qualité » sur la PR (PHPUnit + PHPStan level 8 + Rector + CS Fixer + Deptrac + CPD + Garde SQL + audit Composer). Aucun test local lancé (consigne CI-only). |
+| ⏳ À écrire (owner) | Tests ciblés : propagation ajout/retrait, absence de propagation sans case, non-duplication sur double exécution, préservation des validations effectuées et demandes clôturées, destinataire dynamique non résolu, étape non atteinte / condition fausse. |
+
+## ✅ v10.43.0 — validation globale d’étape + outbox des notifications (2026-12-21)
+| Tâche | Détail |
+|-------|--------|
+| ✅ Fait | `ValidationAction::ValiderEtape` (`valider_etape`) : bouton « Valider pour toute l’étape » dans `ValidateRenderer`, affiché seulement si l’étape déclare au moins deux destinataires ; `ValidateController::mapGlobalValidationStatus()` mappe chaque statut moteur vers un message utilisateur. |
+| ✅ Fait | `WorkflowEngine::validateStepGlobally()` → `TokenValidationHandler::validateStepGlobally()` : clôture de l’étape pour tous ses destinataires, sans collecte de champs validateur, avec garde « au moins deux destinataires effectifs » (`not_multi_recipient`). |
+| ✅ Fait | Migration **v49** `workflow_step_closures` (`UNIQUE(submission_id, step_id)`) : CAS durable, le perdant reçoit `conflict`. |
+| ✅ Fait | Migration **v50** `workflow_notifications` (outbox) : `idempotency_key` unique, `status`/`attempts` sous contrainte `CHECK`, `next_retry_at` ; `WorkflowAdvancer` n’émet plus de SMTP dans la transaction, `WorkflowNotificationWorker::run()` émet après commit. |
+| ✅ Fait | Cron lazy : 5ᵉ tâche `workflow_notifications` (60 s). |
+| ✅ Fait | `DBM_LATEST_SCHEMA_VERSION = 50` : `db_migrate()` et les tests de migration partagent la même constante. |
+| ✅ Fait | `PHPMailer` 7.1.1 → 7.5.0 (8 avis `composer audit`, dont l’injection d’en-tête via `Priority`) ; copies offline `vendor/PHPMailer/phpmailer` **et** `vendor/PHPMailer/src` alignées, autoload `--no-dev`. |
+| ✅ Fait | Registre DI : `WorkflowNotificationRepository` et `WorkflowNotificationWorker` dans `helpers.php` **et** `src/bootstrap.php`. |
+| ✅ Fait | Tests : `ValidateStepGloballyTest`, `ValidateTokenRefusalOutboxTest`, `WorkflowNotificationRepositoryTest`, `WorkflowNotificationWorkerTest`, `MigrationV50WorkflowNotificationsTest` ; `CronServiceTest` et les 4 tests de migration mis à jour (attentes obsolètes corrigées, pas contournées). |
+| Validation | CI « Gate qualité » **verte sur 17/17 jobs** au run `50829965566` (SHA `0cdcdf1`) : PHPUnit 1926 tests / 6704 assertions, PHPStan level 8 + tests/ + no-silent-catch + SQL placeholders, Rector, PHP CS Fixer, Deptrac, Copy/Paste Detector, Garde SQL, Vendor offline, Composer audit, E2E Firefox, Infection, Tests fonctionnels. Aucune suite lourde locale (ni PHPUnit, ni PHPStan, ni Rector, ni Infection). |
+| ⚠️ Constat hors périmètre | `vendor/PHPMailer/src` (chargée par `lib/core_bootstrap.php:175-177`) duplique `vendor/PHPMailer/phpmailer/src` : un upgrade doit toucher les deux copies, sinon la copie réellement exécutée en prod diverge de celle auditée par `composer audit`. Unifier le chemin de chargement reste à faire. |
 
 ## ✅ v10.42.64 — cases à cocher lisibles (2026-11-30)
 - Affichage des checkbox en coche verte / croix rouge dans la fiche de consultation.
@@ -50,8 +79,8 @@
 
 | Métrique | Valeur |
 |----------|--------|
-| Tests | **1801** (mesurés par la CI du run 45662731747, v10.42.49) |
-| Assertions | **5979** (CI run 45662731747, v10.42.49) |
+| Tests | **1926** (mesurés par la CI du run 50829965566, v10.43.0) |
+| Assertions | **6704** (CI run 50829965566, v10.43.0) |
 | `noUntypedArray` PHPStan | **0** ✅ (157 → 0 — Wave 2 shapes/aliases, v10.42.15) |
 | Coverage | **33.5%** (codecov.io) — cible 60% |
 | Infection MSI | **30%** min — cible 50% |
@@ -59,7 +88,7 @@
 | Style "" inline | **0** (zéro — cleanup complet 2026-08-01, 84 style="" migrés) |
 | Classes CSS sémantiques | **384** (style_utility.css — cleanup complet + progress-0 à 100) |
 | Enums métier | **12** (SubmissionStatus, FieldType, ValidationAction, FilledBy, FieldVisibility, AdminRequestStatus, UrgencyLevel, AssetType, ValidationResultStatus, SubmissionField, MailStatus, NotifyWho) |
-| Repositories | **10** |
+| Repositories | **11** |
 | Fichiers > 350 lignes | **0** (FormRenderer ✅ 460→344 — 8 templates extraits) |
 | CI | **GitHub Actions** (17 jobs bloquants + CSP Check) — CI + CSP Check + Dependabot |
 | Remote | **github.com/olivier-noblanc/formulaire-dematerialise** (**public**) |
@@ -994,4 +1023,4 @@ Exclusions légitimes : templates email (MailService, TokenService, etc.) — le
 
 ---
 
-_Dernière mise à jour : 2026-12-22 (v10.43.0 — acteur validateur réel v51 + option PER-FORM de validation globale v52 ; validation déléguée à la CI, aucun test local). — Historique : 2026-09-18 (Audit robustesse P1-C → P2-E — sauvegarde sidecars WAL/SHA-256, claim atomique alerte, TOCTOU suppression, snapshot export, stats/UTC, migration v40 Paris→UTC ; PHPUnit 1723 tests / 5793 assertions 0 échec, PHPStan projet + tests + no-silent-catch 0 erreur, Rector dry-run OK, Deptrac 0 violation ; CI run 35350411657 16/16 verts + CSP 35347988130/35351022850 verts). — Historique : 2026-09-16 (correctifs BUG1→BUG3 + validation CI — SQL `<> ''` `findActiveWithDeadlineField`, claim relance conservé sur échec réessayable/outbox, rollback `Throwable` `TokenValidationHandler` ; restauration `vendor/PHPMailer` vérifiée sur 13 jobs `ci.yml` + `csp-check.yml` ; test restauration WAL rendu déterministe (instantané VACUUM INTO + marqueur) après échec CI Linux ; suite unitaire 1669 tests/5025 assertions 0 échec ; PHPStan projet + tests 0 erreur ; tests/run_all.php SUCCÈS 5 étapes/17-17 ; gate scripts/check.ps1 SUCCÈS 15 étapes ; CI GitHub Actions run 35117202626 15/15 jobs verts)_
+_Dernière mise à jour : 2026-12-22 (v10.45.0 — acteur validateur réel v51 + option PER-FORM de validation globale v52 ; validation déléguée à la CI, aucun test local). — Historique : 2026-09-18 (Audit robustesse P1-C → P2-E — sauvegarde sidecars WAL/SHA-256, claim atomique alerte, TOCTOU suppression, snapshot export, stats/UTC, migration v40 Paris→UTC ; PHPUnit 1723 tests / 5793 assertions 0 échec, PHPStan projet + tests + no-silent-catch 0 erreur, Rector dry-run OK, Deptrac 0 violation ; CI run 35350411657 16/16 verts + CSP 35347988130/35351022850 verts). — Historique : 2026-09-16 (correctifs BUG1→BUG3 + validation CI — SQL `<> ''` `findActiveWithDeadlineField`, claim relance conservé sur échec réessayable/outbox, rollback `Throwable` `TokenValidationHandler` ; restauration `vendor/PHPMailer` vérifiée sur 13 jobs `ci.yml` + `csp-check.yml` ; test restauration WAL rendu déterministe (instantané VACUUM INTO + marqueur) après échec CI Linux ; suite unitaire 1669 tests/5025 assertions 0 échec ; PHPStan projet + tests 0 erreur ; tests/run_all.php SUCCÈS 5 étapes/17-17 ; gate scripts/check.ps1 SUCCÈS 15 étapes ; CI GitHub Actions run 35117202626 15/15 jobs verts)_

@@ -198,10 +198,21 @@
                                                     <?= \App\Core\App::security()->csrfField() ?>
                                                     <input type="hidden" name="action" value="delete_recipient">
                                                     <input type="hidden" name="recipient_id" value="<?= $rcpt['id'] ?>">
-                                                    <button type="submit" class="chip-delete" title="Supprimer">×</button>
+                                                    <!-- Choix explicite : cocher « invalider les liens » annule aussi les
+                                                         jetons encore en attente de ce destinataire sur les demandes en
+                                                         cours. Décoché, les liens restent valides (historique intact). -->
+                                                    <label class="chip-invalidate" title="Invalider aussi les liens déjà envoyés à ce destinataire sur les demandes en cours">
+                                                        <input type="checkbox" name="invalidate_active" value="1">
+                                                        <span>invalider les liens</span>
+                                                    </label>
+                                                    <button type="submit" class="chip-delete" title="Retirer ce destinataire">×</button>
                                                 </form>
                                             </span>
                                         <?php endforeach; ?>
+                                    </div>
+                                    <div class="hint-muted-4">
+                                        Pour retirer un destinataire : cochez « invalider les liens » si ses liens en attente
+                                        doivent être annulés sur les demandes en cours, puis cliquez sur ×.
                                     </div>
                                 <?php else: ?>
                                     <div class="hint-muted-4">Aucun destinataire</div>
@@ -230,6 +241,14 @@
                                                 <button type="button" class="btn btn-secondary btn-compact-4" data-insert-template="{{owner}}" title="Insérer {{owner}} (créateur du formulaire)">Propriétaire</button>
                                             </div>
                                             <span class="hint u-col-dis-fon-mar">Email statique ou référence dynamique : <code>{{owner}}</code> (créateur), <code>{{champ}}</code> (valeur d'un champ).</span>
+                                            <!-- Choix explicite : propager le destinataire aux demandes déjà en cours
+                                                 sur ce formulaire (jetons manquants + notifications en outbox).
+                                                 Décoché, seul le circuit des prochaines demandes change. -->
+                                            <label class="inline-check">
+                                                <input type="checkbox" name="apply_active" value="1">
+                                                Créer le lien sur les demandes en cours à cette étape
+                                            </label>
+                                            <span class="hint u-col-dis-fon-mar">Décoché : aucune demande déjà soumise n'est modifiée. Coché : seules les étapes déjà démarrées (ou le groupe d'étapes en cours) reçoivent un lien.</span>
                                             <datalist id="recipient-templates">
                                                 <option value="{{owner}}">Propriétaire du formulaire (créateur)</option>
                                                 <option value="{{owner_email}}">Email du propriétaire</option>

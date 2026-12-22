@@ -969,7 +969,7 @@ function apply_migration_v47(PDO $pdo, int $current_version): int
         // pour ne laisser aucun résidu sur une connexion de longue vie.
         $pdo->exec('DROP TABLE IF EXISTS v47_field_fixes');
 
-        $pdo->exec("INSERT INTO schema_version (version, applied_at) VALUES (47, datetime('now'))");
+        _dbm_record_version($pdo, 47);
         $pdo->exec('COMMIT');
         return 47;
     } catch (Throwable $e) {

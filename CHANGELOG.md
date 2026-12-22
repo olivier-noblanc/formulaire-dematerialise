@@ -1,6 +1,6 @@
 # Changelog — CircuitDémat
 
-## [10.43.0] — 2026-12-22
+## [10.45.0] — 2026-12-22
 _Résumé : traçabilité de l'acteur validateur réel (schéma v51 fail-fast) et validation globale d'étape devenue option par formulaire, désactivée par défaut (schéma v52)._
 
 ### ✨ Fonctionnalités
@@ -25,6 +25,57 @@ _Résumé : traçabilité de l'acteur validateur réel (schéma v51 fail-fast) e
 ### ⚠️ Limites connues
 - Lots B/C/D non traités : sémantique globale de `done_at` (délégation/régénération), statistiques par personne et export RGPD complet, rattrapage de l'onglet « Mes validations → Traitées ».
 - Aucun backfill permissif : une base legacy sans source fiable doit être corrigée manuellement puis la migration rejouée.
+## [10.44.1] — 2026-12-21
+_Résumé : correctif de production — `UNIQUE constraint failed: schema_version.version` à l'ouverture de la base quand plusieurs requêtes migrent en parallèle._
+
+### 🐛 Correctifs
+- **Cause racine (TOCTOU)** : `db_migrate()` est exécuté à l'ouverture de la première connexion PDO de **chaque** requête (`Database::getPdo()`). Deux processus pouvaient lire la même version courante et franchir le même garde `version < N` avant que le premier n'ait commité ; le second insérait alors une version déjà présente et la PRIMARY KEY de `schema_version` levait `UNIQUE constraint failed: schema_version.version`. `v49` était la seule migration atteignable sur une base au niveau 48 à enregistrer sa version sans condition.
+- **Enregistrement idempotent et sûr en concurrence** : nouveau point d'écriture unique `_dbm_record_version()` (`classes/migrations/schema_version_recorder.php`), qui utilise `INSERT ... SELECT ... WHERE NOT EXISTS` — atomique sous le verrou d'écriture SQLite, la connexion qui arrive en second relit l'état déjà commité et n'insère rien. Toutes les migrations versionnées (v43 → v50) passent par ce helper ; plus aucune n'écrit `schema_version` avec un `INSERT ... VALUES` brut.
+- **Aucune erreur masquée** : le helper lève toujours sur un schéma absent/corrompu ; un test le vérifie explicitement.
+- **Diagnostic technique d'échec de migration** (`_dbm_apply_required()`) : journalise migration, fonction, fichier, ligne, version courante, exception et `previous` (sapi + pid pour corréler dans les logs IIS), puis **relance l'exception d'origine** — le type attendu par les appelants (`PDOException`, `RuntimeException`) est préservé.
+
+## [10.44.0] — 2026-12-21
+_Résumé : l’ajout ou le retrait d’un destinataire d’étape peut être propagé aux demandes déjà en cours, sur choix explicite de l’admin, sans doublon de jeton et sans envoi SMTP direct._
+
+### ✨ Améliorations
+- **Propagation explicite aux demandes en cours** : nouveau collaborateur `App\Workflow\StepRecipientSync` (exposé par `WorkflowEngine::addStepRecipient()` / `removeStepRecipient()`, mécanique d’émission dans `StepRecipientTokenBackfillTrait`), exécuté en **une transaction** : ajout du destinataire + jetons manquants + notifications en outbox ; ou suppression du destinataire + invalidation de ses jetons encore en attente + annulation de leurs notifications en file.
+- **Deux choix explicites dans l’UI admin** (`adminForms_workflowDiagramSection.php`) : case « Créer le lien sur les demandes en cours à cette étape » dans le mini-formulaire « ＋ Destinataire » ; case « invalider les liens » devant le `×` de chaque destinataire. Case décochée = comportement précédent, seul le circuit des demandes futures change.
+- **Comptes rendus chiffrés** : `AdminFormsController::recipientSyncNotice()` affiche le nombre de liens créés / ignorés / invalidés (paramètres `sync_created`, `sync_skipped`, `sync_invalidated`, `sync_dynamic` validés comme entiers après le redirect PRG).
+- **Audit avec impact** : `recipient_add` et `recipient_remove` journalisent le nombre de jetons créés/invalidés, et signalent le cas d’un destinataire dynamique `{{champ}}` non invalidable automatiquement.
+- **Déterminisme** : destinataire dynamique résolu demande par demande par `RecipientResolver` ; pour une étape non démarrée, sa `ConditionEvaluator` doit être vraie et l’étape doit appartenir au groupe d’ordre courant (même règle que `WorkflowAdvancer`) ; une étape clôturée globalement (v49) n’accepte jamais de nouveau jeton ; une étape inactive non plus.
+- **Idempotence** : aucun jeton n’est créé si un jeton actif ou déjà validé existe pour le triplet (demande, étape, destinataire) ; l’index unique partiel `idx_tokens_active_per_step_email` reste le dernier rempart, et la clé d’idempotence outbox est dérivée du jeton (`workflow-step-sync:<id>`), donc jamais de doublon de notification.
+- **Historique préservé** : les jetons déjà validés (`done_at`) et les demandes clôturées ne sont jamais modifiés par un retrait.
+
+### 🐛 Correctifs
+- `AdminRecipientHandler::handleDeleteRecipient()` **journalise enfin l’action** : `recipient_remove` n’était jamais écrit dans `audit_log`.
+- `FormStepsTrait::findRecipientStepId()` supprimée (plus aucun appelant) au profit de `findRecipientById()`, qui porte aussi l’`email` nécessaire à l’invalidation.
+
+### 🧪 Tests à couvrir (owner de validation / CI)
+- Ajout avec propagation : jeton + notification `pending` créés pour une demande `en_cours` dont l’étape est démarrée ; aucun jeton pour une étape non atteinte, une condition fausse, un destinataire dynamique non résolu, ou une demande clôturée.
+- Ajout sans propagation : aucun jeton créé (comportement antérieur).
+- Retrait avec invalidation : `invalidated_at` posé sur les jetons en attente, notification `pending` passée en `failed` ; jetons `done_at` et demandes clôturées intacts ; `invalidated_at` non posé sans la case.
+- Double exécution du même ajout : un seul jeton, une seule notification.
+
+## [10.43.0] — 2026-12-21
+_Résumé : une étape de validation peut être clôturée pour tous ses destinataires d’un seul geste, et les emails du workflow passent par une outbox transactionnelle au lieu d’être émis pendant la transaction._
+### ✨ Améliorations
+- **Validation globale d’étape** (`ValidationAction::ValiderEtape`, valeur `valider_etape`) : nouveau bouton « Valider pour toute l’étape » sur la page d’action (`ValidateRenderer`), proposé **uniquement** si l’étape déclare au moins deux destinataires. `ValidateController::mapGlobalValidationStatus()` traduit chaque statut du moteur en message utilisateur (`not_multi_recipient`, `conflict`, `already_done`, `expired`, `closed`).
+- **Clôture sans collecte de champs** : `WorkflowEngine::validateStepGlobally()` délègue à `TokenValidationHandler::validateStepGlobally()`, qui clôt l’étape pour **tous** ses destinataires — y compris ceux qui n’ont pas répondu — sans passer par la sauvegarde des champs validateur.
+- **Verrou durable de clôture** (migration **v49**, `workflow_step_closures` avec `UNIQUE(submission_id, step_id)`) : la clôture est un CAS en base. Deux validateurs qui cliquent en même temps ne peuvent pas clôturer deux fois ; le second reçoit `conflict` (« clôturée par un autre validateur entre-temps »).
+- **Outbox transactionnelle des notifications** (migration **v50**, `workflow_notifications` : `idempotency_key` unique, `status` sous `CHECK (pending|running|sent|failed)`, `attempts` sous `CHECK (>= 0)`, `next_retry_at`) : `WorkflowAdvancer` persiste l’intention d’envoi dans la transaction au lieu d’appeler SMTP ; `WorkflowNotificationWorker::run()` émet hors transaction. Les emails de refus suivent le même chemin.
+- **Cron lazy** : 5ᵉ tâche `workflow_notifications` (60 s), qui vide l’outbox.
+- **Version de schéma à source unique** : constante `DBM_LATEST_SCHEMA_VERSION = 50` (`classes/DatabaseMigrations.php`), utilisée par `db_migrate()` **et** par les tests de migration — plus de numéro recopié en dur.
+### 🐛 Correctifs
+- **`v50` et `PRAGMA table_info()`** : passe par le helper `_dbm_q()`, qui garantit un `PDOStatement` (PHPStan `method.nonObject` sur `fetchAll()`).
+- **Expiration UTC factorisée** (`TokenValidationHandler::isExpired()`) : `validate()` et `validateStepGlobally()` appliquent le même motif (suffixe `UTC` explicite + garde sur `strtotime() === false`).
+- **Registre DI** : `WorkflowNotificationRepository` et `WorkflowNotificationWorker` enregistrés dans `helpers.php` en plus de `src/bootstrap.php` (sinon `ControllerRegistryTest::testHelpersAndBootstrapRegisterSameServices` rouge).
+### 🔒 Dépendances
+- **PHPMailer 7.1.1 → 7.5.0** (`composer.lock`) : lève les **8** avis signalés par `composer audit --no-dev` (versions affectées `< 7.4.0`, dont l’injection d’en-tête via la propriété `Priority`). Les deux copies versionnées sont alignées — `vendor/PHPMailer/phpmailer` et `vendor/PHPMailer/src` (chargée par `lib/core_bootstrap.php`) — et `vendor/composer` + `vendor/autoload.php` sont régénérés en `--no-dev`.
+### 🧪 Tests
+- Nouveaux : `ValidateStepGloballyTest`, `ValidateTokenRefusalOutboxTest`, `WorkflowNotificationRepositoryTest`, `WorkflowNotificationWorkerTest`, `MigrationV50WorkflowNotificationsTest`.
+- `ValidateControllerTest`, `AuditBugsTest`, `WorkflowAdvancerMailTransactionTest` : le lien et le refus sont désormais assertés dans l’outbox (`status = 'pending'`) et **aucun** `send()` synchrone n’est attendu.
+- `CronServiceTest` : les deux tests d’énumération attendent la 5ᵉ tâche lazy (`workflow_notifications`).
+- `MigrationV42V43Test`, `MigrationV46AlertNotifyWhoTest`, `MigrationV47OrdreAndRecipientsTest`, `MigrationV48FieldNameUniqueTest` : assertion sur `DBM_LATEST_SCHEMA_VERSION` au lieu du `48` codé en dur.
 
 ## [10.42.64] — 2026-11-30
 _Résumé : les cases à cocher sont représentées par des symboles lisibles dans la fiche de consultation._

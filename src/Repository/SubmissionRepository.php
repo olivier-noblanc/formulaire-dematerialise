@@ -54,6 +54,24 @@ final class SubmissionRepository extends BaseRepository
     }
 
     /**
+     * Identifiants des demandes encore en cours (non clôturées) d'un formulaire.
+     *
+     * Sert à propager une modification de destinataire d'étape aux demandes
+     * déjà engagées, sans jamais toucher aux demandes clôturées (historique).
+     *
+     * @return list<string>
+     */
+    public function findActiveIdsByForm(string $formId, string $status): array
+    {
+        /** @var list<array{id: string}> $rows */
+        $rows = $this->fetchAll(
+            'SELECT id FROM submissions WHERE form_id = ? AND status = ? AND closed_at IS NULL ORDER BY id',
+            [$formId, $status]
+        );
+        return array_column($rows, 'id');
+    }
+
+    /**
      * Paginated submissions with form join for the dashboard.
      *
      * @param array<int, mixed> $params WHERE parameters

@@ -61,7 +61,7 @@ final class ValidateRendererGlobalOptionTest extends TestCase
     {
         $html = $this->render($this->baseResult(0));
 
-        self::assertStringNotContainsString('Valider pour toute l\'étape', $html);
+        self::assertStringNotContainsString('valider_etape', $html);
         self::assertStringContainsString('value="valider"', $html);
     }
 
@@ -69,7 +69,7 @@ final class ValidateRendererGlobalOptionTest extends TestCase
     {
         $html = $this->render($this->baseResult(1));
 
-        self::assertStringContainsString('Valider pour toute l\'étape', $html);
         self::assertStringContainsString('value="valider_etape"', $html);
+        self::assertStringContainsString('pour tous les destinataires', $html);
     }
 }

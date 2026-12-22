@@ -11,6 +11,7 @@ use App\Mail\MailService;
 use App\Repository\FormRepository;
 use App\Repository\SubmissionRepository;
 use App\Repository\TokenRepository;
+use App\Repository\WorkflowNotificationRepository;
 use App\Settings\SettingsService;
 
 /**
@@ -271,4 +272,45 @@ final readonly class WorkflowEngine
         return $this->tokenRepository->countActiveByStepId($stepId, SubmissionStatus::EnCours->value);
     }
 
+    /**
+     * Ajoute un destinataire à une étape et, sur demande explicite, propage aux
+     * demandes en cours (jetons manquants + outbox), en une seule transaction.
+     *
+     * @return array{created: int, skipped: int}
+     */
+    public function addStepRecipient(string $stepId, string $email, bool $applyToActiveSubmissions): array
+    {
+        return $this->stepRecipientSync()->addRecipient($stepId, $email, $applyToActiveSubmissions);
+    }
+
+    /**
+     * Retire un destinataire d'une étape et, sur demande explicite, invalide ses
+     * jetons encore en attente sur les demandes en cours.
+     *
+     * @return array{removed: bool, invalidated: int, dynamic: bool, step_id: string}
+     */
+    public function removeStepRecipient(string $recipientId, bool $invalidateActiveTokens): array
+    {
+        return $this->stepRecipientSync()->removeRecipient($recipientId, $invalidateActiveTokens);
+    }
+
+    /**
+     * Collaborateur construit à la demande (même motif que WorkflowAdvancer /
+     * RecipientResolver) : aucun enregistrement DI supplémentaire à maintenir
+     * dans src/bootstrap.php et helpers.php.
+     */
+    private function stepRecipientSync(): StepRecipientSync
+    {
+        return new StepRecipientSync(
+            $this->formRepository,
+            $this->submissionRepository,
+            $this->tokenRepository,
+            \App\Core\App::getInstance()->get(WorkflowNotificationRepository::class),
+            $this->recipientResolver,
+            $this->conditionEvaluator,
+            $this->fieldService,
+            $this->settingsService,
+            $this->mailService,
+        );
+    }
 }

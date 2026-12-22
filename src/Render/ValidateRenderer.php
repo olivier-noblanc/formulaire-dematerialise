@@ -265,13 +265,40 @@ final class ValidateRenderer
             $html .= '  </div>' . "\n";
 
             // ── Boutons ──
+// Deux actions coexistent sur une étape multi-destinataires : l'action
+            // individuelle (ma notification) et l'action globale (toute l'étape).
+            // Le libellé, l'info-bulle et la confirmation de l'action individuelle
+            // sont donc explicites ; action, CSRF et logique métier inchangés.
+            $individual_attrs = '';
+            if ($multi_recipient_step) {
+                $individual_title   = 'Valide uniquement votre notification ; les autres destinataires de cette étape resteront à valider et continueront à être notifiés';
+                $individual_confirm = 'Seule votre notification sera validée : les autres destinataires de cette étape resteront à valider et continueront à être notifiés. Confirmer ?';
+                $individual_attrs   = ' data-confirm="' . $htmlService->escape($individual_confirm) . '" title="' . $htmlService->escape($individual_title) . '"';
+            }
+
             $html .= '  <div class="submit-buttons">' . "\n";
-            $html .= '    <button type="submit" name="action" value="' . ValidationAction::Valider->value . '" class="btn-validate"><span aria-hidden="true">✅</span> Valider</button>' . "\n";
+            $html .= '    <button type="submit" name="action" value="' . ValidationAction::Valider->value . '" class="btn-validate"' . $individual_attrs . '><span aria-hidden="true">✅</span> Valider ma notification</button>' . "\n";
             if ($multi_recipient_step && $global_step_allowed) {
-                $html .= '    <button type="submit" name="action" value="' . ValidationAction::ValiderEtape->value . '" class="btn btn-secondary" title="Clôt l\'étape pour tous ses destinataires, y compris ceux qui n\'ont pas répondu"><span aria-hidden="true">✔✔</span> Valider pour toute l\'étape</button>' . "\n";
+                // Libellé et confirmation explicites : le nom réel de l'étape est
+                // repris (échappé) pour éviter l'ambiguïté de « toute l'étape ».
+                $step_label_escaped = $htmlService->escape((string) ($data['step_label'] ?? ''));
+                if ($step_label_escaped !== '') {
+                    $global_btn_label = 'Valider l’étape « ' . $step_label_escaped . ' » pour tous les destinataires';
+                    $global_confirm   = 'L’étape « ' . $step_label_escaped . ' » sera validée pour tous les destinataires encore en attente. Les autres liens de validation de cette étape seront invalidés. Confirmer ?';
+                } else {
+                    $global_btn_label = 'Valider l’étape pour tous les destinataires';
+                    $global_confirm   = 'Cette étape sera validée pour tous les destinataires encore en attente. Les autres liens de validation de cette étape seront invalidés. Confirmer ?';
+                }
+                $html .= '    <button type="submit" name="action" value="' . ValidationAction::ValiderEtape->value . '" class="btn btn-secondary" data-confirm="' . $global_confirm . '" title="Clôt l’étape pour tous ses destinataires, y compris ceux qui n’ont pas répondu"><span aria-hidden="true">✔✔</span> ' . $global_btn_label . '</button>' . "\n";
             }
             $html .= '    <button type="button" id="btn-show-refusal-recap" class="btn-refuse-confirm" aria-haspopup="dialog" aria-expanded="false" aria-controls="refusal-recap"><span aria-hidden="true">❌</span> Confirmer le refus</button>' . "\n";
             $html .= '  </div>' . "\n";
+
+            if ($multi_recipient_step) {
+                // Rend la distinction visible sans ouvrir de dialogue : l'infobulle
+                // seule est insuffisante au clavier et sur écran tactile.
+                $html .= '  <p class="hint">« Valider ma notification » ne clôt que votre propre notification : les autres destinataires restent à valider. L’action globale clôt l’étape pour tous les destinataires et invalide les autres liens.</p>' . "\n";
+            }
 
             // ── Recap refus ──
             $html .= '  <div id="refusal-recap" class="refusal-summary" role="alert" aria-live="assertive" hidden tabindex="-1">' . "\n";

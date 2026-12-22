@@ -48,7 +48,8 @@ function apply_migration_v52_form_global_step_option(PDO $pdo, int $currentVersi
 
         // Aucun UPDATE à 1 : l'activation est un choix admin, jamais un
         // défaut. Tous les formulaires existants gardent la valeur du DEFAULT.
-        $pdo->exec("INSERT OR IGNORE INTO schema_version (version, applied_at) VALUES (52, datetime('now'))");
+        // Point d'écriture unique de `schema_version` (idempotent, sûr en concurrence).
+        _dbm_record_version($pdo, 52);
 
         if ($ownsTransaction) {
             $pdo->commit();

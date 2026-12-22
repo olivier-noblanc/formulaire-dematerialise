@@ -192,6 +192,28 @@ body.page-forms .recipient-chip {
 body.page-forms .recipient-chip form {
     display: inline;
 }
+body.page-forms .recipient-chip .chip-invalidate {
+    display: inline-flex;
+    align-items: center;
+    gap: .18rem;
+    color: #b3261e;
+    font-size: .7rem;
+    cursor: pointer;
+}
+body.page-forms .recipient-chip .chip-invalidate input {
+    margin: 0;
+}
+body.page-forms .inline-check {
+    display: flex;
+    align-items: flex-start;
+    gap: .35rem;
+    font-size: .8rem;
+    margin: .35rem 0 .15rem;
+    cursor: pointer;
+}
+body.page-forms .inline-check input {
+    margin-top: .15rem;
+}
 body.page-forms .recipient-chip .chip-delete {
     background: none;
     border: none;
