@@ -85,12 +85,67 @@ final class DatabaseTest extends TestCase
     public function testGetSchemaVersionReadsSchemaVersionTable(): void
     {
         $pdo = $this->database->getPdo();
-        $stmt = $pdo->query('SELECT MAX(version) FROM schema_version');
+        $stmt = $pdo->query(
+            'SELECT MAX(version) FROM schema_version WHERE version < ' . Database::SCHEMA_VERSION_SENTINEL
+        );
         self::assertNotFalse($stmt);
         $expected = $stmt->fetchColumn();
         $stmt = null;
 
         self::assertSame((int) $expected, $this->database->getSchemaVersion());
+    }
+
+    /**
+     * Une ligne `schema_version >= 900` est une sentinelle technique
+     * (« schéma inconnu ») : le footer ne doit pas l'afficher comme version.
+     */
+    public function testGetSchemaVersionIgnoresTechnicalSentinel(): void
+    {
+        $pdo = $this->database->getPdo();
+        $pdo->exec(
+            'INSERT OR IGNORE INTO schema_version (version, applied_at) VALUES ('
+            . Database::SCHEMA_VERSION_SENTINEL . ", datetime('now'))"
+        );
+
+        try {
+            $stmt = $pdo->query('SELECT MAX(version) FROM schema_version');
+            self::assertNotFalse($stmt);
+            self::assertSame(Database::SCHEMA_VERSION_SENTINEL, (int) $stmt->fetchColumn());
+            $stmt = null;
+
+            $real_version = $this->database->getSchemaVersion();
+            self::assertNotNull($real_version, 'La base de test doit conserver une version applicative (< 900)');
+            self::assertLessThan(Database::SCHEMA_VERSION_SENTINEL, $real_version);
+        } finally {
+            // Ne jamais laisser la sentinelle en base de test : elle fausserait
+            // les autres tests qui lisent schema_version.
+            $cleanup = $pdo->prepare('DELETE FROM schema_version WHERE version = :version');
+            self::assertNotFalse($cleanup);
+            $cleanup->execute([':version' => Database::SCHEMA_VERSION_SENTINEL]);
+            $cleanup = null;
+        }
+    }
+
+    /**
+     * Sans aucune version applicative, `getSchemaVersion()` retourne `null`
+     * (le footer affiche alors « DB inconnue »).
+     */
+    public function testGetSchemaVersionReturnsNullWhenOnlySentinelRemains(): void
+    {
+        $pdo = $this->database->getPdo();
+        $pdo->beginTransaction();
+
+        try {
+            $pdo->exec('DELETE FROM schema_version WHERE version < ' . Database::SCHEMA_VERSION_SENTINEL);
+            $insert = $pdo->prepare('INSERT INTO schema_version (version, applied_at) VALUES (:version, datetime(\'now\'))');
+            self::assertNotFalse($insert);
+            $insert->execute([':version' => Database::SCHEMA_VERSION_SENTINEL]);
+            $insert = null;
+
+            self::assertNull($this->database->getSchemaVersion());
+        } finally {
+            $pdo->rollBack();
+        }
     }
 
     public function testDatabaseIsFinal(): void
