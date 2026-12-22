@@ -70,6 +70,13 @@ final class ConfirmActionController extends BaseController
                 'param_label' => 'soumission',
                 'danger'      => true,
             ],
+            'delete_recipient' => [
+                'label'       => 'Retirer un destinataire d\'une étape',
+                'description' => 'Voulez-vous vraiment retirer ce destinataire de l\'étape ?',
+                'params'      => ['recipient_id'],
+                'param_label' => 'destinataire',
+                'danger'      => true,
+            ],
         ];
 
         if (!isset($actionsConfig[$action])) {
@@ -94,6 +101,7 @@ final class ConfirmActionController extends BaseController
 
         $confirmMessage = $config['description'];
         $detailText = '';
+        $extraHtml = '';
 
         switch ($action) {
             case 'cancel_submission':
@@ -131,6 +139,24 @@ final class ConfirmActionController extends BaseController
                 $subId = trim($_GET['submission_id']);
                 $detailText = '#' . \App\Core\App::html()->escape(substr($subId, 0, 8)) . ' ?';
                 break;
+            case 'delete_recipient':
+                $recipientId = trim((string) ($_GET['recipient_id'] ?? ''));
+                $recipient = App::getInstance()->get(\App\Repository\FormRepository::class)->findRecipientById($recipientId);
+                $recipientEmail = $recipient['email'] ?? '';
+                $detailText = $recipientEmail !== ''
+                    ? \App\Core\App::html()->escape($recipientEmail) . ' ?'
+                    : '#' . \App\Core\App::html()->escape($recipientId) . ' ?';
+                $extraHtml = '<p>Retirer ce destinataire supprime son accès pour les prochaines demandes. '
+                    . 'Les validations déjà effectuées et l\'historique sont conservés dans tous les cas.</p>'
+                    . '<label><input type="checkbox" name="invalidate_active" value="1">'
+                    . '<span>Invalider aussi les liens actifs de ce destinataire sur les demandes en cours : '
+                    . 'les jetons en attente deviendront inutilisables et les notifications non envoyées seront annulées.</span></label>'
+                    . '<p>Décoché : les liens déjà envoyés restent valides ; seules les prochaines demandes sont concernées.</p>';
+                if ($recipientEmail !== '' && \App\Validation\RecipientAddress::isDynamic($recipientEmail)) {
+                    $extraHtml .= '<p>Destinataire dynamique : l\'invalidation des jetons existants n\'est pas automatique '
+                        . '(adresse résolue demande par demande).</p>';
+                }
+                break;
         }
 
         $cancelUrl = $from;
@@ -138,6 +164,10 @@ final class ConfirmActionController extends BaseController
         if ($action === 'remove_owner' && isset($_GET['form_id'])) {
             $postUrl = 'index.php?p=admin_forms&form_id=' . urlencode((string) ($_GET['form_id'] ?? '')) . '#owners';
             $cancelUrl = $postUrl;
+        } elseif ($action === 'delete_recipient') {
+            $postUrl = 'index.php?p=admin_forms&form_id=' . urlencode((string) ($_GET['form_id'] ?? ''));
+            $stepId = (string) ($_GET['step_id'] ?? '');
+            $cancelUrl = $stepId !== '' ? $postUrl . '#step-' . urlencode($stepId) : $postUrl;
         } elseif ($action === 'delete_submission') {
             // Bug signalé 2026-07-29 : postUrl retombait sur $from (souvent
             // index.php?p=dashboard, qui ne gère pas delete_submission en POST) au
@@ -159,7 +189,7 @@ final class ConfirmActionController extends BaseController
             $postUrl = 'index.php?p=admin_alerts';
         }
 
-        $content = \App\Render\ConfirmActionRenderer::content($action, $config, $confirmMessage, $detailText, $cancelUrl, $postUrl, $_GET);
+        $content = \App\Render\ConfirmActionRenderer::content($action, $config, $confirmMessage, $detailText, $cancelUrl, $postUrl, $_GET, $extraHtml);
         echo $this->renderPage('Confirmation — ' . \App\Core\App::html()->escape($config['label']), 'dashboard', '', $content);
     }
 

@@ -20,6 +20,7 @@ final class ConfirmActionRenderer
         string $cancelUrl,
         string $postUrl,
         array $getParams,
+        string $extraHtml = '',
     ): string {
         $e = App::html(...);
         $escape = static fn(string $s): string => $e()->escape($s);
@@ -37,6 +38,9 @@ final class ConfirmActionRenderer
         foreach ($config['params'] as $param) {
             $hiddenInputs .= '        <input type="hidden" name="' . $escape($param) . '" value="' . $escape($getParams[$param] ?? '') . '">' . "\n";
         }
+        $extraBlock = $extraHtml !== ''
+            ? "\n                  <div class=\"confirm-extra\">\n                    {$extraHtml}\n                  </div>\n"
+            : '';
 
         return <<<HTML
               <div class="confirm-card {$cardClass}">
@@ -53,6 +57,7 @@ final class ConfirmActionRenderer
                   <input type="hidden" name="action" value="{$escape($action)}">
                   <input type="hidden" name="confirmed" value="1">
             {$hiddenInputs}
+            {$extraBlock}
                   <div class="confirm-actions">
                     <button type="submit" class="btn btn-danger">Confirmer</button>
                     <a href="{$escape($cancelUrl)}" class="btn btn-secondary">Annuler</a>

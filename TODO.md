@@ -1,5 +1,12 @@
 # TODO — CircuitDémat
 
+## ✅ v10.46.1 — puce destinataire compacte + confirmation d'invalidation (2026-12-22)
+| Tâche | Détail |
+|-------|--------|
+| ✅ Fait | Puce destinataire compacte : `div.recipient-chip` + `span.recipient-email` ellipsé + lien `×` vers `p=confirm_action&action=delete_recipient` ; suppression du `<form>` dans `<span>` et de la case `invalidate_active` visible. |
+| ✅ Fait | Page `confirm_action` action `delete_recipient` : adresse concernée, effet sur les liens actifs, conservation validations/historique, case `invalidate_active` dans le POST (CSRF + `recipient_id`), propagation métier inchangée. |
+| ✅ Fait | Test de routage `test_confirm_action_dispatch.php` aligné (`delete_recipient` remappé vers `AdminFormsHandlers`/`AdminRecipientHandler`). Validation CI-only. |
+
 ## ✅ v10.46.0 — acteur réel et option de validation globale (2026-12-22)
 | Tâche | Détail |
 |-------|--------|

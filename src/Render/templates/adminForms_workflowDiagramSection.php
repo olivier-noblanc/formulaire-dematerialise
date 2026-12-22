@@ -192,27 +192,18 @@
                                 <?php if ((bool) ($step['recipients'])): ?>
                                     <div class="recipient-chips">
                                         <?php foreach ($step['recipients'] as $rcpt): ?>
-                                            <span class="recipient-chip">
-                                                <?= \App\Core\App::html()->displayUser($rcpt['email']) ?>
-                                                <form method="POST" class="u-dis-2">
-                                                    <?= \App\Core\App::security()->csrfField() ?>
-                                                    <input type="hidden" name="action" value="delete_recipient">
-                                                    <input type="hidden" name="recipient_id" value="<?= $rcpt['id'] ?>">
-                                                    <!-- Choix explicite : cocher « invalider les liens » annule aussi les
-                                                         jetons encore en attente de ce destinataire sur les demandes en
-                                                         cours. Décoché, les liens restent valides (historique intact). -->
-                                                    <label class="chip-invalidate" title="Invalider aussi les liens déjà envoyés à ce destinataire sur les demandes en cours">
-                                                        <input type="checkbox" name="invalidate_active" value="1">
-                                                        <span>invalider les liens</span>
-                                                    </label>
-                                                    <button type="submit" class="chip-delete" title="Retirer ce destinataire">×</button>
-                                                </form>
-                                            </span>
+                                            <div class="recipient-chip">
+                                                <span class="recipient-email" title="<?= \App\Core\App::html()->escape($rcpt['email']) ?>"><?= \App\Core\App::html()->displayUser($rcpt['email'], null, true) ?></span>
+                                                <a href="index.php?p=confirm_action&action=delete_recipient&recipient_id=<?= \App\Core\App::html()->escape((string) $rcpt['id']) ?>&amp;form_id=<?= \App\Core\App::html()->escape((string) ($form_id ?? '')) ?>&amp;step_id=<?= \App\Core\App::html()->escape((string) $step['id']) ?>"
+                                                   class="chip-delete"
+                                                   title="Retirer ce destinataire"
+                                                   aria-label="Retirer le destinataire <?= \App\Core\App::html()->escape($rcpt['email']) ?>">×</a>
+                                            </div>
                                         <?php endforeach; ?>
                                     </div>
                                     <div class="hint-muted-4">
-                                        Pour retirer un destinataire : cochez « invalider les liens » si ses liens en attente
-                                        doivent être annulés sur les demandes en cours, puis cliquez sur ×.
+                                        Pour retirer un destinataire, cliquez sur × : la confirmation demande s'il faut aussi
+                                        invalider ses liens actifs sur les demandes en cours.
                                     </div>
                                 <?php else: ?>
                                     <div class="hint-muted-4">Aucun destinataire</div>

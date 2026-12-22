@@ -286,6 +286,10 @@ body.page-dashboard .confirm-icon { font-size: 3rem; text-align: center; margin-
 body.page-dashboard .confirm-title.warning-title { color: #b45309; }
 .confirm-message { font-size: 1rem; color: #333; text-align: center; margin-bottom: 1.5rem; line-height: 1.6; }
 body.page-dashboard .confirm-message strong { color: #c0392b; }
+.confirm-extra { max-width: 34rem; margin: 0 auto 1.5rem; text-align: left; font-size: .9rem; color: #333; line-height: 1.5; }
+.confirm-extra p { margin: 0 0 .5rem; }
+.confirm-extra label { display: flex; align-items: flex-start; gap: .45rem; cursor: pointer; margin: .5rem 0; }
+.confirm-extra input { margin-top: .2rem; flex-shrink: 0; }
 .confirm-actions { display: flex; gap: 1rem; justify-content: center; flex-wrap: wrap; }
 body.page-dashboard .confirm-actions .btn { padding: .65rem 1.5rem; font-size: .95rem; }
 .confirm-warning { background: var(--c-warning-50); border: 1px solid var(--c-warning-dark); border-radius: var(--r-sm); padding: .75rem 1rem; margin-bottom: 1.5rem; font-size: .85rem; color: var(--c-warning-dark); text-align: center; }
