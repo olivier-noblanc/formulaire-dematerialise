@@ -1,6 +1,6 @@
 # Changelog — CircuitDémat
 
-## [10.45.0] — 2026-12-22
+## [10.46.0] — 2026-12-22
 _Résumé : traçabilité de l'acteur validateur réel (schéma v51 fail-fast) et validation globale d'étape devenue option par formulaire, désactivée par défaut (schéma v52)._
 
 ### ✨ Fonctionnalités
@@ -25,6 +25,17 @@ _Résumé : traçabilité de l'acteur validateur réel (schéma v51 fail-fast) e
 ### ⚠️ Limites connues
 - Lots B/C/D non traités : sémantique globale de `done_at` (délégation/régénération), statistiques par personne et export RGPD complet, rattrapage de l'onglet « Mes validations → Traitées ».
 - Aucun backfill permissif : une base legacy sans source fiable doit être corrigée manuellement puis la migration rejouée.
+## [10.45.0] — 2026-12-22
+_Résumé : le footer affiche la version réelle du schéma de la base à côté de la version applicative._
+
+### ✨ Fonctionnalités
+- **Version DB dans le footer** : `v10.45.0 · DB v50 · CircuitDémat`. La version de base est lue **en base** via `SELECT MAX(version) FROM schema_version` (nouvelle méthode `Database::getSchemaVersion()` / `DatabaseInterface::getSchemaVersion(): ?int`) et non depuis la constante `DBM_LATEST_SCHEMA_VERSION` — le footer révèle donc un décalage code ↔ base au lieu de le masquer.
+- **Dégradation neutre** : si la table `schema_version` est absente ou la base illisible, `getSchemaVersion()` renvoie `null` et le footer affiche `DB inconnue` sans interrompre le rendu (catch `@silent-ok`, la valeur est purement informative ; un échec de migration reste journalisé par `_dbm_apply_required()`).
+
+### ✅ Tests
+- `tests/PHPUnit/NavigationRendererFooterTest.php` : le footer contient la version applicative (CHANGELOG) et la version réelle de la base.
+- `tests/PHPUnit/DatabaseTest.php::testGetSchemaVersionReadsSchemaVersionTable` : `getSchemaVersion()` retourne exactement `SELECT MAX(version)`.
+
 ## [10.44.1] — 2026-12-21
 _Résumé : correctif de production — `UNIQUE constraint failed: schema_version.version` à l'ouverture de la base quand plusieurs requêtes migrent en parallèle._
 

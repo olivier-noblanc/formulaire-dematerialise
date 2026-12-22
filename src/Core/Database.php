@@ -210,6 +210,39 @@ final class Database implements DatabaseInterface
         $this->getPdo()->exec('VACUUM');
     }
 
+    /**
+     * Version réelle du schéma, lue dans `schema_version` (jamais une constante).
+     *
+     * `MAX(version)` est la source de vérité de l'état effectivement appliqué
+     * à la base ouverte (pas la version attendue par le code, cf.
+     * `DBM_LATEST_SCHEMA_VERSION`). Utilisé par le footer pour diagnostiquer
+     * un décalage entre code et base.
+     *
+     * Retourne `null` si la table est absente ou la base illisible : la valeur
+     * est purement informative, elle ne doit jamais empêcher l'affichage d'une
+     * page. Un échec de migration est déjà journalisé par
+     * `_dbm_apply_required()` avant d'être relancé, donc rien n'est perdu ici.
+     */
+    public function getSchemaVersion(): ?int
+    {
+        try {
+            $stmt = $this->getPdo()->query('SELECT MAX(version) FROM schema_version');
+        } catch (\Throwable) {
+            // @silent-ok: table absente ou base illisible — valeur d'affichage uniquement
+            return null;
+        }
+
+        if ($stmt === false) {
+            return null;
+        }
+
+        $version = $stmt->fetchColumn();
+        // Libère le verrou de lecture avant toute autre requête (SQLITE_LOCKED intra-processus).
+        $stmt = null;
+
+        return is_int($version) || is_string($version) ? (int) $version : null;
+    }
+
     // ── Transaction helpers ──────────────────────────────────────
 
     public function beginTransaction(): void
