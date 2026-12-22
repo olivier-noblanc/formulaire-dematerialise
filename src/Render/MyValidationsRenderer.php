@@ -221,7 +221,11 @@ final class MyValidationsRenderer
         $recipients = [];
         $seen = [];
         foreach ($raw as $value) {
-            foreach (preg_split('/[|,]/', $value) ?: [] as $part) {
+            $parts = preg_split('/[|,]/', $value);
+            if ($parts === false) {
+                continue;
+            }
+            foreach ($parts as $part) {
                 $part = trim($part);
                 if ($part === '') {
                     continue;
