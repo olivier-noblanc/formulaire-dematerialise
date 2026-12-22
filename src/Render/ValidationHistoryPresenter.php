@@ -103,11 +103,14 @@ final class ValidationHistoryPresenter
      * le chemin de validation individuelle. Une entrée globale n'a pas
      * d'email et ne peut donc jamais correspondre.
      *
-     * @param array<string, mixed> $token
-     * @param list<array<string, mixed>> $validations
+     * @param array{email?: string, step_label?: string, label?: string, done_at?: string|null, step_id?: string, id?: string, ...} $token
      */
-    public static function doneByForToken(array $token, array $validations): string
+    public static function doneByForToken(array $token, mixed $validations): string
     {
+        if (!is_array($validations)) {
+            return '';
+        }
+
         $email = $token['email'] ?? null;
         $stepLabel = $token['step_label'] ?? ($token['label'] ?? null);
         $doneAt = $token['done_at'] ?? null;
@@ -117,6 +120,9 @@ final class ValidationHistoryPresenter
         }
 
         foreach ($validations as $entry) {
+            if (!is_array($entry)) {
+                continue;
+            }
             if (self::isGlobal($entry)) {
                 continue;
             }
