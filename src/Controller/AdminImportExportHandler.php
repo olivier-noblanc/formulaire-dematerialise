@@ -111,6 +111,7 @@ final class AdminImportExportHandler
                 'ordre' => (int) $s['ordre'],
                 'actif' => (int) $s['actif'],
                 'recipients' => $recipients,
+                'collector_email' => (string) ($s['collector_email'] ?? ''),
                 'condition' => $condition_export,
             ];
         }
@@ -256,7 +257,10 @@ final class AdminImportExportHandler
                 'allow_global_step_validation' => array_key_exists('allow_global_step_validation', $form_input)
                     ? FormJsonValidator::normalizeFlag($form_input['allow_global_step_validation'])
                     : 0,
-                'collector_email' => $collector_email,
+                // v54 : le collecteur est rattaché à l'étape. La colonne
+                // formulaire (v53) reste vide ; `form.collector_email` d'un
+                // export legacy est reporté sur les étapes ci-dessous.
+                'collector_email' => '',
             ]);
 
             $fields_input = $data['fields'] ?? null;
@@ -344,6 +348,15 @@ final class AdminImportExportHandler
                         }
                     }
 
+                    $step_collector = is_string($s['collector_email'] ?? null)
+                        ? trim($s['collector_email'])
+                        : '';
+                    if ($step_collector === '') {
+                        $step_collector = $collector_email;
+                    }
+                    if ($step_collector !== '' && filter_var($step_collector, FILTER_VALIDATE_EMAIL) === false) {
+                        $step_collector = '';
+                    }
                     $step_id = $repo->createStep([
                         'form_id' => $new_id,
                         'label' => is_string($s['label'] ?? null) ? $s['label'] : 'Étape',
@@ -352,6 +365,7 @@ final class AdminImportExportHandler
                             ? FormJsonValidator::normalizeFlag($s['actif'])
                             : 1,
                         'condition' => $cond_db,
+                        'collector_email' => $step_collector,
                     ]);
 
                     if (isset($s['recipients']) && is_array($s['recipients'])) {

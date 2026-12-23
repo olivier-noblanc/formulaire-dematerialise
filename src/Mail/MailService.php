@@ -132,7 +132,7 @@ final readonly class MailService implements MailInterface
      *
      * @return array{success:bool,error:string,smtp_log:string,status:string}
      */
-    public function transmit(string $to, string $subject, string $body): array
+    public function transmit(string $to, string $subject, string $body, string $cc = '', string $from = '', string $replyTo = ''): array
     {
         $to = strtolower(trim($to));
         $smtpHost = $this->settingsService->get('smtp_host');
@@ -179,6 +179,35 @@ final readonly class MailService implements MailInterface
             };
             $phpMailer->CharSet = 'UTF-8';
             $phpMailer->setFrom($smtpFrom, $smtpFromName);
+            $sender = trim($from);
+            if ($sender !== '' && filter_var($sender, FILTER_VALIDATE_EMAIL) !== false) {
+                // From = demandeur quand l'envoi le permet ; l'enveloppe SMTP
+                // reste l'adresse configurée du serveur (relais autorisé).
+                $phpMailer->setFrom($sender, $smtpFromName);
+                $phpMailer->Sender = $smtpFrom;
+            }
+            $reply = trim($replyTo) !== '' ? trim($replyTo) : $sender;
+            if ($reply !== '' && filter_var($reply, FILTER_VALIDATE_EMAIL) !== false) {
+                $phpMailer->addReplyTo($reply);
+            }
+            if (trim($cc) !== '') {
+                $seenCc = [strtolower($to) => true];
+                $ccParts = preg_split('/[,;|]/', $cc);
+                if (is_array($ccParts)) {
+                    foreach ($ccParts as $ccAddress) {
+                        $ccAddress = trim($ccAddress);
+                        if ($ccAddress === '' || filter_var($ccAddress, FILTER_VALIDATE_EMAIL) === false) {
+                            continue;
+                        }
+                        $ccKey = strtolower($ccAddress);
+                        if (isset($seenCc[$ccKey])) {
+                            continue;
+                        }
+                        $seenCc[$ccKey] = true;
+                        $phpMailer->addCC($ccAddress);
+                    }
+                }
+            }
             $phpMailer->addAddress($to);
             $phpMailer->isHTML(true);
             $phpMailer->Subject = $subject;

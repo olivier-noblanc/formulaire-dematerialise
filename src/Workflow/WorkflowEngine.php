@@ -161,6 +161,7 @@ final readonly class WorkflowEngine
      *   ordre: int,
      *   actif: int,
      *   condition: string,
+     *   collector_email: string,
      *   recipient_emails: string
      * }>
      */

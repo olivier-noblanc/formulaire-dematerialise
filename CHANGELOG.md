@@ -1,5 +1,16 @@
 # Changelog — CircuitDémat
 
+## [10.46.6] — 2026-12-22
+_Résumé : collecteur email rattaché à l’étape (migration v54), envoi de collecte à l’activation de l’étape via l’outbox transactionnelle._
+
+### ✨ Fonctionnalités
+- **Collecteur par étape** (`steps.collector_email`, migration v54 idempotente) : option UI `＋ Collecteur email` distincte de `＋ Destinataire` sur chaque étape ; chip « Collecteur », édition/suppression (`save_step_collector` / `delete_step_collector`), validation email statique + CSRF + audit `step_collector_email_set` / `step_collector_email_remove`.
+- **Envoi à l’activation de l’étape** (`WorkflowTokenCreationTrait`) : To = collecteur de l’étape ; Cc = destinataires de l’étape résolus pour la soumission et dédupliqués ; From/Reply-To = demandeur (`submissions.submitted_by`) quand adresse valide ; sujet/corps complets (formulaire, demande, demandeur, date/statut, étape, réponses/champs, données de validation, contexte) sans token ni lien bearer ; dépôt dans `workflow_notifications` (outbox) avec `cc_email`/`from_email`/`reply_to_email`, clé `step-collector:<submission_id>:<step_id>`, aucun SMTP dans la transaction, aucun token/relance/impact avancement pour le collecteur. Formulaire sans collecteur d’étape : comportement inchangé.
+- **Dépréciation propres de `forms.collector_email` (v53)** : migration v54 reporte la valeur legacy sur les étapes puis efface la colonne formulaire ; le runtime ne lit plus que `steps.collector_email`. Duplication, export/import JSON (`steps[].collector_email`, fallback legacy `form.collector_email`) et documentation alignés.
+
+### 🧪 Tests
+- Validation déléguée à la CI (aucun test local) ; `php -l`, `git diff --check` et contrôle SQL uniquement.
+
 ## [10.46.5] — 2026-12-22
 _Résumé : l’administration d’un formulaire permet de définir un collecteur email GLPI distinct des destinataires d’étape._
 

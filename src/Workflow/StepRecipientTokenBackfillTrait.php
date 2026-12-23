@@ -128,7 +128,7 @@ trait StepRecipientTokenBackfillTrait
      *    avant l'heure, ou un lien pour une étape qui ne s'exécutera pas.
      *
      * @param array{id: string, form_id: string, label: string, ordre: int, actif: int, condition: string} $step
-     * @param list<array{step_id: string, step_label: string, ordre: int, actif: int, condition: string, recipient_emails: string}> $steps
+     * @param list<array{step_id: string, step_label: string, ordre: int, actif: int, condition: string, collector_email: string, recipient_emails: string}> $steps
      */
     private function stepAcceptsNewToken(string $submissionId, array $step, array $steps): bool
     {
@@ -158,7 +158,7 @@ trait StepRecipientTokenBackfillTrait
      * si toutes les étapes sont démarrées et validées (même règle que la boucle
      * d'avancement du moteur).
      *
-     * @param list<array{step_id: string, step_label: string, ordre: int, actif: int, condition: string, recipient_emails: string}> $steps
+     * @param list<array{step_id: string, step_label: string, ordre: int, actif: int, condition: string, collector_email: string, recipient_emails: string}> $steps
      * @param list<array{step_id: string, done_at: string|null}> $tokens
      * @param list<string> $closedStepIds
      */
@@ -199,7 +199,7 @@ trait StepRecipientTokenBackfillTrait
      * Étapes actives du formulaire, triées par ordre d'exécution (même source
      * que le moteur : `findWorkflowStepsForEngine`).
      *
-     * @return list<array{step_id: string, step_label: string, ordre: int, actif: int, condition: string, recipient_emails: string}>
+     * @return list<array{step_id: string, step_label: string, ordre: int, actif: int, condition: string, collector_email: string, recipient_emails: string}>
      */
     private function orderedSteps(string $formId): array
     {

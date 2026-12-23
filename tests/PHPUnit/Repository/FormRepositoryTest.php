@@ -164,7 +164,7 @@ final class FormRepositoryTest extends TestCase
         $steps = $this->repo->getStepsWithRecipientObjects($formId);
 
         self::assertCount(2, $steps);
-        self::assertSame(['id', 'form_id', 'label', 'ordre', 'actif', 'condition', 'recipients'], array_keys($steps[0]));
+        self::assertSame(['id', 'form_id', 'label', 'ordre', 'actif', 'condition', 'collector_email', 'recipients'], array_keys($steps[0]));
         self::assertSame($stepIds[1], $steps[0]['id']);
         self::assertCount(2, $steps[0]['recipients']);
         self::assertSame('validateur.a@test.com', $steps[0]['recipients'][0]['email']);

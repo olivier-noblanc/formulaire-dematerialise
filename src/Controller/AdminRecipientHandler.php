@@ -91,19 +91,23 @@ final class AdminRecipientHandler
     }
 
     /**
-     * Définit l'adresse du collecteur email GLPI au niveau du formulaire.
+     * Définit l'adresse du collecteur email de l'étape.
      *
-     * Le collecteur n'est jamais un destinataire d'étape : il est stocké dans
-     * `forms.collector_email`, hors de `step_recipients`. Adresse statique
-     * uniquement (aucune référence dynamique {{...}}).
+     * Le collecteur est stocké dans `steps.collector_email`, hors de
+     * `step_recipients` : aucun jeton, aucune relance, aucune validation.
+     * Adresse statique uniquement (aucune référence dynamique {{...}}).
      *
      * @return array{error?: string, redirect?: string}
      */
-    public static function handleSaveCollectorEmail(): array
+    public static function handleSaveStepCollectorEmail(): array
     {
-        [$form_id, $err] = AdminFormsHandlers::postFormId();
+        [$step_id, $err] = AdminFormsHandlers::postStepId();
         if ($err !== null) {
             return ['error' => $err];
+        }
+        [$form_id, $form_err] = AdminFormsHandlers::postFormId();
+        if ($form_err !== null) {
+            return ['error' => $form_err];
         }
         $email = trim((string) ($_POST['collector_email'] ?? ''));
         if ($email === '' || $email === '0') {
@@ -114,35 +118,39 @@ final class AdminRecipientHandler
         }
         try {
             $repo = App::getInstance()->get(\App\Repository\FormRepository::class);
-            $repo->setCollectorEmail($form_id, $email);
-            App::audit()->log('collector_email_set', 'form:' . $form_id, "Collecteur email $email défini");
-            return ['redirect' => 'index.php?p=admin_forms&form_id=' . urlencode($form_id) . '#collector-email'];
+            $repo->setStepCollectorEmail($step_id, $email);
+            App::audit()->log('step_collector_email_set', 'step:' . $step_id, "Collecteur email $email défini pour l'étape");
+            return ['redirect' => 'index.php?p=admin_forms&form_id=' . urlencode($form_id) . '#step-' . urlencode($step_id)];
         } catch (\PDOException $e) {
             // @silent-ok: fallback returns user-facing error
-            error_log('handleSaveCollectorEmail error: ' . $e->getMessage());
+            error_log('handleSaveStepCollectorEmail error: ' . $e->getMessage());
             return ['error' => 'Une erreur technique est survenue.'];
         }
     }
 
     /**
-     * Retire le collecteur email GLPI du formulaire (efface la colonne).
+     * Retire le collecteur email de l'étape (efface la colonne).
      *
      * @return array{error?: string, redirect?: string}
      */
-    public static function handleDeleteCollectorEmail(): array
+    public static function handleDeleteStepCollectorEmail(): array
     {
-        [$form_id, $err] = AdminFormsHandlers::postFormId();
+        [$step_id, $err] = AdminFormsHandlers::postStepId();
         if ($err !== null) {
             return ['error' => $err];
         }
+        [$form_id, $form_err] = AdminFormsHandlers::postFormId();
+        if ($form_err !== null) {
+            return ['error' => $form_err];
+        }
         try {
             $repo = App::getInstance()->get(\App\Repository\FormRepository::class);
-            $repo->setCollectorEmail($form_id, '');
-            App::audit()->log('collector_email_remove', 'form:' . $form_id, 'Collecteur email retiré');
-            return ['redirect' => 'index.php?p=admin_forms&form_id=' . urlencode($form_id) . '#collector-email'];
+            $repo->setStepCollectorEmail($step_id, '');
+            App::audit()->log('step_collector_email_remove', 'step:' . $step_id, 'Collecteur email retiré de l\'étape');
+            return ['redirect' => 'index.php?p=admin_forms&form_id=' . urlencode($form_id) . '#step-' . urlencode($step_id)];
         } catch (\PDOException $e) {
             // @silent-ok: fallback returns user-facing error
-            error_log('handleDeleteCollectorEmail error: ' . $e->getMessage());
+            error_log('handleDeleteStepCollectorEmail error: ' . $e->getMessage());
             return ['error' => 'Une erreur technique est survenue.'];
         }
     }

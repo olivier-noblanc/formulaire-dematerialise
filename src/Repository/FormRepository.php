@@ -141,17 +141,6 @@ final class FormRepository extends BaseRepository
     }
 
     /**
-     * Définit (ou efface avec une chaîne vide) le collecteur email du formulaire.
-     *
-     * Ce collecteur est stocké hors de `step_recipients` : il ne reçoit
-     * jamais de token, de relance ni de demande de validation.
-     */
-    public function setCollectorEmail(string $formId, string $email): bool
-    {
-        return $this->execute('UPDATE forms SET collector_email = ? WHERE id = ?', [$email, $formId]);
-    }
-
-    /**
      * B-FIX4 (2026-09-01) : noms techniques des champs checkbox — utilisés par
      * l'export CSV pour convertir '1'/'0' → 'Oui'/'Non' uniquement sur ces
      * champs (les autres types de champs peuvent légitimement valoir '1'/'0').
@@ -303,8 +292,8 @@ final class FormRepository extends BaseRepository
             $newStepId = \generate_uuid();
             $stepOrdre = OrderValue::assertValid($s['ordre'], 'steps.ordre', 1);
             $this->execute(
-                'INSERT INTO steps (id, form_id, label, ordre, actif, `condition`) VALUES (?, ?, ?, ?, ?, ?)',
-                [$newStepId, $newId, $s['label'], $stepOrdre, $s['actif'], (string) ($s['condition'] ?? '')]
+                'INSERT INTO steps (id, form_id, label, ordre, actif, `condition`, collector_email) VALUES (?, ?, ?, ?, ?, ?, ?)',
+                [$newStepId, $newId, $s['label'], $stepOrdre, $s['actif'], (string) ($s['condition'] ?? ''), (string) ($s['collector_email'] ?? '')]
             );
 
             /** @var list<array{id: string, step_id: string, email: string}> $recips */

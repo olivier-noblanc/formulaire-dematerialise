@@ -18,7 +18,10 @@ function apply_migration_v50_workflow_notifications(PDO $pdo, int $currentVersio
         created_at DATETIME NOT NULL,
         sent_at DATETIME NULL,
         last_error TEXT NULL,
-        next_retry_at DATETIME NULL
+        next_retry_at DATETIME NULL,
+        cc_email TEXT NOT NULL DEFAULT '',
+        from_email TEXT NOT NULL DEFAULT '',
+        reply_to_email TEXT NOT NULL DEFAULT ''
     )");
     $columns = _dbm_q($pdo, 'PRAGMA table_info(workflow_notifications)')->fetchAll(PDO::FETCH_ASSOC);
     $columnNames = array_column($columns, 'name');
@@ -27,6 +30,15 @@ function apply_migration_v50_workflow_notifications(PDO $pdo, int $currentVersio
     }
     if (!in_array('attempts', $columnNames, true)) {
         $pdo->exec('ALTER TABLE workflow_notifications ADD COLUMN attempts INTEGER NOT NULL DEFAULT 0');
+    }
+    if (!in_array('cc_email', $columnNames, true)) {
+        $pdo->exec("ALTER TABLE workflow_notifications ADD COLUMN cc_email TEXT NOT NULL DEFAULT ''");
+    }
+    if (!in_array('from_email', $columnNames, true)) {
+        $pdo->exec("ALTER TABLE workflow_notifications ADD COLUMN from_email TEXT NOT NULL DEFAULT ''");
+    }
+    if (!in_array('reply_to_email', $columnNames, true)) {
+        $pdo->exec("ALTER TABLE workflow_notifications ADD COLUMN reply_to_email TEXT NOT NULL DEFAULT ''");
     }
     $pdo->exec('CREATE INDEX IF NOT EXISTS idx_workflow_notifications_ready ON workflow_notifications(status, next_retry_at, created_at)');
     if ($currentVersion >= 50 && $currentVersion < 900) return $currentVersion;
