@@ -5,14 +5,14 @@ namespace App\Repository;
 
 final class WorkflowNotificationRepository extends BaseRepository
 {
-    /** @return list<array{id:string,recipient_email:string,subject:string,body:string,attempts:int,status:string}> */
+    /** @return list<array{id:string,recipient_email:string,subject:string,body:string,attempts:int,status:string,cc_email:string,from_email:string,reply_to_email:string}> */
     public function claim(string $now, string $leaseUntil, int $limit, int $maxAttempts): array
     {
         $pdo = $this->pdo();
         $own = !$pdo->inTransaction();
         if ($own) $pdo->exec('BEGIN IMMEDIATE');
         try {
-            $stmt = $pdo->prepare("SELECT id, recipient_email, subject, body, attempts, status FROM workflow_notifications WHERE attempts < ? AND ((status = 'pending' AND (next_retry_at IS NULL OR next_retry_at <= ?)) OR (status = 'running' AND next_retry_at <= ?)) ORDER BY created_at, id LIMIT ?");
+            $stmt = $pdo->prepare("SELECT id, recipient_email, subject, body, attempts, status, cc_email, from_email, reply_to_email FROM workflow_notifications WHERE attempts < ? AND ((status = 'pending' AND (next_retry_at IS NULL OR next_retry_at <= ?)) OR (status = 'running' AND next_retry_at <= ?)) ORDER BY created_at, id LIMIT ?");
             $stmt->execute([$maxAttempts, $now, $now, $limit]);
             $rows = $stmt->fetchAll(\PDO::FETCH_ASSOC);
             $stmt = null;

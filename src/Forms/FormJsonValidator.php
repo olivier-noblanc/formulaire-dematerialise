@@ -73,7 +73,7 @@ final class FormJsonValidator
     /** @var list<string> */
     private const array FIELD_KEYS = ['label', 'field_type', 'field_name', 'options', 'required', 'ordre', 'card_group', 'hint', 'filled_by', 'validator_step', 'visibility'];
     /** @var list<string> */
-    private const array STEP_KEYS = ['label', 'ordre', 'actif', 'recipients', 'condition'];
+    private const array STEP_KEYS = ['label', 'ordre', 'actif', 'recipients', 'condition', 'collector_email'];
     /** @var list<string> */
     private const array CONDITION_KEYS = ['field', 'op', 'value'];
     /** @var list<string> */
@@ -422,6 +422,18 @@ final class FormJsonValidator
                 // actif
                 if (array_key_exists('actif', $s) && !self::isStrictFlag($s['actif'])) {
                     $errors[] = "$prefix.actif doit être true/false, 0 ou 1. Les autres valeurs sont refusées (aucune conversion automatique).";
+                }
+
+                // collecteur email de l'étape (statique uniquement, vide = aucun)
+                if (array_key_exists('collector_email', $s) && $s['collector_email'] !== null) {
+                    $step_collector = $s['collector_email'];
+                    if (!is_string($step_collector)) {
+                        $errors[] = "$prefix.collector_email doit être une chaîne de caractères (adresse email statique ou vide).";
+                    } elseif (strlen($step_collector) > self::MAX_EMAIL_LENGTH) {
+                        $errors[] = "$prefix.collector_email est trop long. Maximum : " . self::MAX_EMAIL_LENGTH . ' caractères.';
+                    } elseif (trim($step_collector) !== '' && filter_var(trim($step_collector), FILTER_VALIDATE_EMAIL) === false) {
+                        $errors[] = "$prefix.collector_email doit être une adresse email statique valide (aucune référence dynamique {{...}}).";
+                    }
                 }
 
                 // condition d'exécution (objet ou chaîne JSON, validée pareil)

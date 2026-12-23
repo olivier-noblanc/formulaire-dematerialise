@@ -185,7 +185,7 @@ final readonly class WorkflowAdvancer
      * Vérifie si toutes les étapes actives d'un groupe (ayant au moins un token)
      * sont validées (tous leurs tokens ont done_at IS NOT NULL).
      *
-     * @param list<array{step_id: string, step_label: string, ordre: int, actif: int, condition: string, recipient_emails: string}> $groupe
+     * @param list<array{step_id: string, step_label: string, ordre: int, actif: int, condition: string, collector_email: string, recipient_emails: string}> $groupe
      * @param array<string, list<string|null>> $tokensByStep
      */
     private function isGroupComplete(mixed $groupe, mixed $tokensByStep): bool
@@ -261,6 +261,7 @@ final readonly class WorkflowAdvancer
      *   ordre: int,
      *   actif: int,
      *   condition: string,
+     *   collector_email: string,
      *   recipient_emails: string
      * }>
      */

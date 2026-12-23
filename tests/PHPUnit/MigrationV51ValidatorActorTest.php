@@ -143,7 +143,7 @@ final class MigrationV51ValidatorActorTest extends TestCase
         $pdo = $this->pdo($this->newDbPath());
         db_migrate($pdo);
 
-        self::assertSame(53, \DBM_LATEST_SCHEMA_VERSION);
+        self::assertSame(54, \DBM_LATEST_SCHEMA_VERSION);
         self::assertSame(\DBM_LATEST_SCHEMA_VERSION, (int) $pdo->query('SELECT MAX(version) FROM schema_version')->fetchColumn());
 
         $tokenColumns = $this->tableInfo($pdo, 'tokens');

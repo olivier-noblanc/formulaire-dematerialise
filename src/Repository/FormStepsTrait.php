@@ -17,13 +17,13 @@ trait FormStepsTrait
     // ── Step queries ─────────────────────────────────────────────
 
     /**
-     * @return array<int, array{id: string, form_id: string, label: string, ordre: int, actif: int, condition: string}>
+     * @return array<int, array{id: string, form_id: string, label: string, ordre: int, actif: int, condition: string, collector_email: string}>
      */
     public function getSteps(string $formId): array
     {
-        /** @var array<int, array{id: string, form_id: string, label: string, ordre: int, actif: int, condition: string}> $result */
+        /** @var array<int, array{id: string, form_id: string, label: string, ordre: int, actif: int, condition: string, collector_email: string}> $result */
         $result = $this->fetchAll(
-            'SELECT id, form_id, label, ordre, actif, condition FROM steps WHERE form_id = ? ORDER BY ordre',
+            'SELECT id, form_id, label, ordre, actif, condition, collector_email FROM steps WHERE form_id = ? ORDER BY ordre',
             [$formId]
         );
         return $result;
@@ -34,7 +34,7 @@ trait FormStepsTrait
      * (id + email) — format attendu par les templates admin
      * (adminForms_workflowDiagramSection.php, adminForms_formFieldsSection.php).
      *
-     * @return array<int, array{id: string, form_id: string, label: string, ordre: int, actif: int, condition: string, recipients: list<array{id: string, email: string}>}>
+     * @return array<int, array{id: string, form_id: string, label: string, ordre: int, actif: int, condition: string, collector_email: string, recipients: list<array{id: string, email: string}>}>
      */
     public function getStepsWithRecipientObjects(string $formId): array
     {
@@ -60,13 +60,13 @@ trait FormStepsTrait
     }
 
     /**
-     * @return array<int, array{id: string, form_id: string, label: string, ordre: int, actif: int, condition: string, recipient_emails: string|null}>
+     * @return array<int, array{id: string, form_id: string, label: string, ordre: int, actif: int, condition: string, collector_email: string, recipient_emails: string|null}>
      */
     public function getStepsWithRecipients(string $formId): array
     {
-        /** @var array<int, array{id: string, form_id: string, label: string, ordre: int, actif: int, condition: string, recipient_emails: string|null}> $result */
+        /** @var array<int, array{id: string, form_id: string, label: string, ordre: int, actif: int, condition: string, collector_email: string, recipient_emails: string|null}> $result */
         $result = $this->fetchAll(
-            "SELECT s.id, s.form_id, s.label, s.ordre, s.actif, s.condition, GROUP_CONCAT(sr.email, '|') as recipient_emails
+            "SELECT s.id, s.form_id, s.label, s.ordre, s.actif, s.condition, s.collector_email, GROUP_CONCAT(sr.email, '|') as recipient_emails
              FROM steps s
              LEFT JOIN step_recipients sr ON sr.step_id = s.id
              WHERE s.form_id = ?
@@ -143,13 +143,13 @@ trait FormStepsTrait
      * Inclut la colonne `condition` (nécessaire pour WorkflowEngine::createTokensForGroup).
      * Variante mono-form_id de getWorkflowStepsByFormIds().
      *
-     * @return list<array{step_id: string, step_label: string, ordre: int, actif: int, condition: string, recipient_emails: string}>
+     * @return list<array{step_id: string, step_label: string, ordre: int, actif: int, condition: string, collector_email: string, recipient_emails: string}>
      */
     public function findWorkflowStepsForEngine(string $formId): array
     {
-        /** @var list<array{step_id: string, step_label: string, ordre: int, actif: int, condition: string, recipient_emails: string}> $result */
+        /** @var list<array{step_id: string, step_label: string, ordre: int, actif: int, condition: string, collector_email: string, recipient_emails: string}> $result */
         $result = $this->fetchAll(
-            "SELECT st.id as step_id, st.label as step_label, st.ordre, st.actif, st.condition,
+            "SELECT st.id as step_id, st.label as step_label, st.ordre, st.actif, st.condition, st.collector_email,
                    GROUP_CONCAT(sr.email, '|') as recipient_emails
             FROM steps st
             LEFT JOIN step_recipients sr ON sr.step_id = st.id
@@ -164,7 +164,7 @@ trait FormStepsTrait
     // ── Step CRUD ────────────────────────────────────────────────
 
     /**
-     * @param array{form_id: string, label: string, ordre?: int, actif?: int, condition?: string} $data
+     * @param array{form_id: string, label: string, ordre?: int, actif?: int, condition?: string, collector_email?: string} $data
      */
     public function createStep(array $data): string
     {
@@ -174,14 +174,14 @@ trait FormStepsTrait
         $id = \generate_uuid();
         $ordre = OrderValue::assertValid($data['ordre'] ?? 1, 'steps.ordre', 1);
         $this->execute(
-            'INSERT INTO steps (id, form_id, label, ordre, actif, `condition`) VALUES (?, ?, ?, ?, ?, ?)',
-            [$id, $data['form_id'], $data['label'], $ordre, $data['actif'] ?? 1, $data['condition'] ?? '']
+            'INSERT INTO steps (id, form_id, label, ordre, actif, `condition`, collector_email) VALUES (?, ?, ?, ?, ?, ?, ?)',
+            [$id, $data['form_id'], $data['label'], $ordre, $data['actif'] ?? 1, $data['condition'] ?? '', $data['collector_email'] ?? '']
         );
         return $id;
     }
 
     /**
-     * @param array{label?: string, ordre?: int, actif?: int, condition?: string} $data
+     * @param array{label?: string, ordre?: int, actif?: int, condition?: string, collector_email?: string} $data
      */
     public function updateStep(string $stepId, array $data): bool
     {
@@ -191,7 +191,7 @@ trait FormStepsTrait
         if (array_key_exists('ordre', $data)) {
             $data['ordre'] = OrderValue::assertValid($data['ordre'], 'steps.ordre', 1);
         }
-        $allowed = ['label', 'ordre', 'actif', 'condition'];
+        $allowed = ['label', 'ordre', 'actif', 'condition', 'collector_email'];
         $fields = [];
         $params = [];
         foreach ($data as $key => $value) {
@@ -230,6 +230,16 @@ trait FormStepsTrait
     public function deleteRecipient(string $recipientId): bool
     {
         return $this->execute('DELETE FROM step_recipients WHERE id = ?', [$recipientId]);
+    }
+
+    /**
+     * Définit (ou efface avec une chaîne vide) le collecteur email de l'étape.
+     *
+     * Hors `step_recipients` : aucun jeton, relance ou validation pour lui.
+     */
+    public function setStepCollectorEmail(string $stepId, string $email): bool
+    {
+        return $this->execute('UPDATE steps SET collector_email = ? WHERE id = ?', [$email, $stepId]);
     }
 
     /**

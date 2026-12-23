@@ -18,13 +18,16 @@ trait TokenWriteQueriesTrait
         string $subject,
         string $body,
         string $idempotencyKey,
-        string $createdAt
+        string $createdAt,
+        string $ccEmail = '',
+        string $fromEmail = '',
+        string $replyToEmail = ''
     ): bool {
         return $this->execute(
             'INSERT OR IGNORE INTO workflow_notifications
-             (id, submission_id, step_id, token_id, recipient_email, subject, body, idempotency_key, status, created_at)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, \'pending\', ?)',
-            [$id, $submissionId, $stepId, $tokenId, $recipientEmail, $subject, $body, $idempotencyKey, $createdAt]
+             (id, submission_id, step_id, token_id, recipient_email, subject, body, idempotency_key, status, created_at, cc_email, from_email, reply_to_email)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, \'pending\', ?, ?, ?, ?)',
+            [$id, $submissionId, $stepId, $tokenId, $recipientEmail, $subject, $body, $idempotencyKey, $createdAt, $ccEmail, $fromEmail, $replyToEmail]
         );
     }
     /**

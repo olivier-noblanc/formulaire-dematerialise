@@ -1,5 +1,12 @@
 # TODO — CircuitDémat
 
+## ✅ v10.46.6 — collecteur email par étape (2026-12-22)
+- Schéma v54 : `steps.collector_email` + en-têtes outbox `workflow_notifications.cc_email/from_email/reply_to_email` ; migration legacy `forms.collector_email` → étapes puis effacement (source unique).
+- UI par étape : `＋ Collecteur email` distinct de `＋ Destinataire`, chip « Collecteur », actions `save_step_collector`/`delete_step_collector`, audit dédié.
+- Envoi à l’activation de l’étape : To collecteur, Cc destinataires résolus/dédupliqués, From/Reply-To demandeur, corps complet sans token/lien, outbox transactionnelle, clé `step-collector:<submission_id>:<step_id>`, aucun token/relance/impact avancement.
+- Duplication, export/import JSON, documentation `docs/collecteur-email-glpi.md` mis à jour.
+- ⏳ À valider : CI « Gate qualité » de la PR (aucun test local, sauf `php -l`, `git diff --check` et contrôle SQL).
+
 ## ✅ v10.46.5 — collecteur email GLPI (2026-12-22)
 - Bouton `＋ Collecteur email` séparé de `＋ Destinataire` (stockage `forms.collector_email`, migration v53).
 - Collecteur hors `step_recipients` : jamais de token, de relance ni de validation.

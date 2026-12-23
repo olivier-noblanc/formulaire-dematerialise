@@ -18,7 +18,14 @@ final readonly class WorkflowNotificationWorker
         $stats = ['processed' => 0, 'sent' => 0, 'failed' => 0, 'retry' => 0];
         foreach ($rows as $row) {
             $stats['processed']++;
-            $result = $this->mail->transmit($row['recipient_email'], $row['subject'], $row['body']);
+            $result = $this->mail->transmit(
+                $row['recipient_email'],
+                $row['subject'],
+                $row['body'],
+                (string) ($row['cc_email'] ?? ''),
+                (string) ($row['from_email'] ?? ''),
+                (string) ($row['reply_to_email'] ?? '')
+            );
             if (($result['status'] ?? '') === 'sent') {
                 if ($this->repository->finalize($row['id'], 'running', 'sent', $now, null, null)) $stats['sent']++;
                 continue;
